@@ -394,7 +394,7 @@ function h(string $value): string
     </div>
   <?php endif; ?>
 
-  <div class="foot">Sightline database setup page · Keep <code>setup.php</code> private or remove it after setup if you do not need future upgrades.</div>
+  <div class="foot">Sightline database setup page · <a href="update.php">Update from GitHub</a> · Keep <code>setup.php</code> private or remove it after setup if you do not need future upgrades.</div>
 </div>
 </body>
 </html>

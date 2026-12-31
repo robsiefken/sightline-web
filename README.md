@@ -58,6 +58,7 @@ If your hosting service does not give you a terminal, open `https://your-site/se
 
 - **New install:** enter the database host, port, database name, user and password from your hosting control panel, then select **Create tables and finish setup**. The page creates the database when the user is allowed to do so, creates all tables from `web/schema.sql`, adds the built-in roles, device types and categories, generates the app key and writes `config/config.php`. If the server cannot write that file, the page shows the content to paste into `config/config.php` with your hosting file manager.
 - **Existing install (upgrade):** sign in at the site with an Administrator account, then open `/setup.php` and select **Update database**. The page adds missing tables and default rows and keeps all existing data.
+- **Update app files:** open `/update.php` as an Administrator to get the latest files and schema directly from GitHub without a download. See **Direct update from GitHub** below.
 - **Security:** this page is open only when the site has no user accounts yet. After the first administrator account exists, it requires an administrator sign-in. Keep `setup.php` private, or remove it after setup if you do not need future in-browser upgrades. The command line script `scripts/setup.php` still works on servers with shell access.
 
 4. Start the site. For a quick test with the PHP built-in server:
@@ -135,15 +136,27 @@ Web management API (admin session, `users.manage`): `GET /api/agents` (site keys
 
 The old standalone agent API (`/api/agent/config`, `/api/agent/heartbeat`, `/api/agent/results`) is removed. Existing installs must run the database setup again (open `/setup.php` and select **Update database**, or run `php scripts/setup.php` again) to add the `site_commands`, `scan_candidates` and `subnet_scans` tables. The `robsiefken/sightline-agent` repo is no longer needed.
 
+## Direct update from GitHub (no download, no command line)
+
+Open `https://your-site/update.php` in a browser and sign in as an Administrator. Select **Update now**.
+
+- The server downloads the latest branch archive (`main` by default) of `robsiefken/sightline-web` from GitHub directly. You do not download a file to your computer and you do not need a terminal.
+- It unpacks the archive with pure PHP (the curl and zlib extensions are needed; ZipArchive is not needed), validates the files, backs up files it will replace, copies the new app files and runs the database schema and default seed rows. Existing data stays in place.
+- It keeps `config/`, `logs/`, `storage/` and `data/` untouched. Other files you added outside the repo files also stay.
+- If a step fails, the page restores the backed-up old files and shows the error. The app folder must be writable by PHP; a permission error names the file or folder to fix in your hosting control panel.
+- The installed commit is saved in the `app_settings` table. The page shows the installed commit, the latest GitHub commit and whether they match. Use **Check and update again** to reinstall the same commit and repair changed files.
+- Only accounts with the `users.manage` permission (Administrator) can open the update controls. Other users see the sign-in form only. Keep `update.php` private, or remove it if you do not want in-browser updates.
+- `SIGHTLINE_UPDATE_BRANCH` overrides the branch (default `main`). `SIGHTLINE_GITHUB_TOKEN` is optional and raises the GitHub API rate limit. `SIGHTLINE_UPDATE_REPO` and `SIGHTLINE_UPDATE_API_BASE` work the same way as for the update check.
+
 ## Update check
 
-The PHP site checks its own public GitHub repo (`robsiefken/sightline-web`) for a newer release:
+The PHP site also checks its own public GitHub repo (`robsiefken/sightline-web`) for a newer release:
 
 - **On start:** the first `GET /api/auth/status` (the app start call) and `scripts/cron.php` run the check when the last check is missing or older than 7 days. The result is cached in the `app_settings` table.
 - **Check now:** **Settings → Updates → Check for updates** calls `POST /api/updates/check`.
 - `GET /api/updates/status` returns the cached result: `currentVersion`, `latestVersion`, `updateAvailable`, `releaseName`, `releaseUrl`, `downloadUrl`, `publishedAt`, `notes`, `repo`, `checkedAt`, `intervalDays` (7) and `error` when a check failed.
 - It reads the latest published GitHub release (`tag_name` such as `v1.0.0`), compares versions numerically, and picks the first `.zip`/`.exe` asset as the download link (otherwise the release page).
-- It **never installs updates**. Rob must create a release with a version tag on GitHub for a new version to show.
+- The update check **never installs updates**. Rob must create a release with a version tag on GitHub for a new version to show. To install the latest files without a download, use `/update.php` (see above).
 
 Set `SIGHTLINE_DISABLE_UPDATE_CHECK=1` to turn off automatic checks (manual checks still work). `SIGHTLINE_UPDATE_REPO` overrides the repo, and `SIGHTLINE_UPDATE_API_BASE` changes the GitHub API base URL (used by tests).
 
@@ -170,7 +183,9 @@ Website monitors need a scheduler to run checks when the page is not open. Add a
 | `db_password` | `SIGHTLINE_DB_PASSWORD` | (empty) | MySQL password |
 | `app_key` | `SIGHTLINE_APP_KEY` | generated | 64 hex characters (or other text hashed with SHA-256). Encrypts stored secrets. Keep the same key for the life of the database. |
 | `base_url` | `SIGHTLINE_BASE_URL` | (empty) | Public site URL (documentation and links) |
-| `update_repo` | `SIGHTLINE_UPDATE_REPO` | `robsiefken/sightline-web` | Repo for the update check |
+| `update_repo` | `SIGHTLINE_UPDATE_REPO` | `robsiefken/sightline-web` | Repo for the update check and direct updates |
+| | `SIGHTLINE_UPDATE_BRANCH` | `main` | Branch used by `/update.php` |
+| | `SIGHTLINE_GITHUB_TOKEN` | (none) | Optional GitHub token to raise the API rate limit for update checks |
 | | `SIGHTLINE_UPDATE_API_BASE` | `https://api.github.com` | GitHub API base URL override |
 | | `SIGHTLINE_DISABLE_UPDATE_CHECK` | (none) | Set to `1` to turn off automatic weekly checks |
 | | `SIGHTLINE_RDAP_BASE_URL` | `https://rdap.org` | RDAP (WHOIS) service base URL |
@@ -239,11 +254,13 @@ web/device_image.php  device image lookup and cache
 web/monitors.php    website monitors, checks, alerts
 web/tools.php       DNS, URL, WHOIS/RDAP, port, ping, traceroute
 web/updates.php     weekly update check
+web/updater.php     direct GitHub updater (download, pure-PHP unzip, backup, file copy, schema)
 web/agents.php      site sync endpoints, queued site commands, site key management
 web/schema.sql      MySQL schema (data model matching core/model/types.ts)
 scripts/setup.php   database setup script
 web/setup_web.php   helpers for the browser database setup page
 public/setup.php    browser setup and upgrade page for shared hosting
+public/update.php   browser page to update app files directly from GitHub
 scripts/cron.php    scheduled monitor checks, update check, due schedules
 scripts/scan-worker.php  background worker for live SSH scans
 scripts/subnet-worker.php  background worker for read-only subnet investigations

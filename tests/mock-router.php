@@ -8,6 +8,23 @@ $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/
 $stateFile = getenv('MOCK_STATE') ?: sys_get_temp_dir() . '/sightline-mock-state';
 $mode = is_file($stateFile) ? trim((string) file_get_contents($stateFile)) : '';
 
+if (str_starts_with($path, '/repos/robsiefken/sightline-web/commits/main')) {
+    header('Content-Type: application/json');
+    if ($mode === '500') {
+        http_response_code(500);
+        echo '{}';
+        exit;
+    }
+    echo json_encode([
+        'sha' => 'abcdef1234567890abcdef1234567890abcdef12',
+        'html_url' => 'https://github.com/robsiefken/sightline-web/commit/abcdef1234567890abcdef1234567890abcdef12',
+        'commit' => [
+            'message' => "Latest web update from the mock server\n\nMore details.",
+            'author' => ['date' => '2026-12-20T10:00:00Z'],
+        ],
+    ]);
+    exit;
+}
 if (str_starts_with($path, '/repos/robsiefken/sightline-web/releases/latest')) {
     header('Content-Type: application/json');
     if ($mode === '404') {

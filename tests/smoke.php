@@ -551,6 +551,14 @@ try {
         } else {
             check('setup page includes a CSRF token', false);
         }
+        // Direct GitHub update page (GET checks; the file update itself runs on a copy in the test suite notes).
+        $r = req('GET', '/update.php', null, null);
+        check('update page asks for administrator sign in', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && str_contains($r['body'], 'update-login') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
+        $r = req('GET', '/update.php', null, $viewerJar);
+        check('update page hides update controls from a viewer', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
+        $r = req('GET', '/update.php?check=1', null, $adminJar);
+        check('update page shows the latest GitHub commit to an administrator', $r['status'] === 200 && str_contains($r['body'], 'Version status') && str_contains($r['body'], 'abcdef1') && str_contains($r['body'], 'Latest web update from the mock server') && str_contains($r['body'], 'Update now') && str_contains($r['body'], 'Installed version') && str_contains($r['body'], 'name="action" value="update"'), 'status ' . $r['status']);
+
 
         $r = req('DELETE', '/api/credentials/' . $sshCredId, null, $adminJar);
         check('delete SSH credential', $r['status'] === 200);
