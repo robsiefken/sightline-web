@@ -132,7 +132,7 @@ function db(): PDO
     }
     $c = sightline_config();
     if (($c['app_key'] ?? '') === '' || ($c['db_name'] ?? '') === '') {
-        throw new HttpError(503, 'Sightline is not set up yet. Run `php scripts/setup.php` on the server, then reload this page.');
+        throw new HttpError(503, 'Sightline is not set up yet. Open /setup.php in a browser to set up the database (or run `php scripts/setup.php` when you have command line access), then reload this page.');
     }
     $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $c['db_host'], $c['db_port'], $c['db_name']);
     try {
@@ -143,7 +143,7 @@ function db(): PDO
         ]);
     } catch (PDOException $e) {
         error_log('[sightline] database connection failed: ' . $e->getMessage());
-        throw new HttpError(503, 'Sightline cannot connect to the database. Check the database settings and run `php scripts/setup.php` if the database is not ready.');
+        throw new HttpError(503, 'Sightline cannot connect to the database. Check the database settings and open /setup.php to set up or update the database (or run `php scripts/setup.php` when you have command line access).');
     }
     return $pdo;
 }

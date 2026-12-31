@@ -535,6 +535,23 @@ try {
         check('removed subnet investigation returns 404', $r['status'] === 404);
         $r = req('GET', '/api/capabilities', null, $adminJar);
         check('capabilities report subnet scan on the web form', ($r['json']['subnetScan'] ?? false) === true);
+        // Browser database setup and upgrade page for shared hosting.
+        $r = req('GET', '/setup.php', null, null);
+        check('setup page asks for administrator sign in when accounts exist', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && !str_contains($r['body'], 'Update database') && str_contains($r['body'], 'setup-login'), 'status ' . $r['status']);
+        $r = req('GET', '/setup.php', null, $adminJar);
+        check('setup page shows database status to an administrator', $r['status'] === 200 && str_contains($r['body'], 'Database status') && str_contains($r['body'], 'All tables are present') && str_contains($r['body'], 'Update database'), 'status ' . $r['status']);
+        if (preg_match('/name="csrf" value="([a-f0-9]+)"/', $r['body'], $csrfMatch)) {
+            $form = http_build_query(['csrf' => $csrfMatch[1], 'action' => 'upgrade']);
+            $r = req('POST', '/setup.php', $form, $adminJar, ['Content-Type' => 'application/x-www-form-urlencoded']);
+            check('setup page applies the schema upgrade', $r['status'] === 200 && str_contains($r['body'], 'Database updated') && str_contains($r['body'], 'Existing tables and data were kept') && str_contains($r['body'], 'Missing tables: none'), 'body ' . substr($r['body'], 0, 400));
+            $r = req('POST', '/setup.php', http_build_query(['csrf' => 'bad', 'action' => 'upgrade']), $adminJar, ['Content-Type' => 'application/x-www-form-urlencoded']);
+            check('setup page rejects a bad CSRF token', $r['status'] === 200 && str_contains($r['body'], 'Request expired'));
+            $r = req('POST', '/setup.php', http_build_query(['csrf' => $csrfMatch[1], 'action' => 'install', 'db_host' => '127.0.0.1', 'db_port' => '3307', 'db_name' => 'sightline_web_test', 'db_user' => 'root']), $adminJar, ['Content-Type' => 'application/x-www-form-urlencoded']);
+            check('setup page blocks fresh install when accounts exist', $r['status'] === 200 && str_contains($r['body'], 'Setup is locked'));
+        } else {
+            check('setup page includes a CSRF token', false);
+        }
+
         $r = req('DELETE', '/api/credentials/' . $sshCredId, null, $adminJar);
         check('delete SSH credential', $r['status'] === 200);
     }

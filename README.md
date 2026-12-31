@@ -52,6 +52,14 @@ The script:
 
 Options: `--host`, `--port`, `--name`, `--user`, `--password`, `--app-key <64 hex>`, `--base-url <url>`, `--force`, `--seed-demo`, `--help`. Environment variables `SIGHTLINE_DB_HOST`, `SIGHTLINE_DB_PORT`, `SIGHTLINE_DB_NAME`, `SIGHTLINE_DB_USER`, `SIGHTLINE_DB_PASSWORD`, `SIGHTLINE_APP_KEY` and `SIGHTLINE_BASE_URL` are used as defaults. The script is safe to run again (tables use `CREATE TABLE IF NOT EXISTS`; built-in rows use `INSERT IGNORE`).
 
+### Setup without the command line (shared hosting)
+
+If your hosting service does not give you a terminal, open `https://your-site/setup.php` in a browser instead of step 3.
+
+- **New install:** enter the database host, port, database name, user and password from your hosting control panel, then select **Create tables and finish setup**. The page creates the database when the user is allowed to do so, creates all tables from `web/schema.sql`, adds the built-in roles, device types and categories, generates the app key and writes `config/config.php`. If the server cannot write that file, the page shows the content to paste into `config/config.php` with your hosting file manager.
+- **Existing install (upgrade):** sign in at the site with an Administrator account, then open `/setup.php` and select **Update database**. The page adds missing tables and default rows and keeps all existing data.
+- **Security:** this page is open only when the site has no user accounts yet. After the first administrator account exists, it requires an administrator sign-in. Keep `setup.php` private, or remove it after setup if you do not need future in-browser upgrades. The command line script `scripts/setup.php` still works on servers with shell access.
+
 4. Start the site. For a quick test with the PHP built-in server:
 
 ```bash
@@ -125,7 +133,7 @@ Command types the site app runs locally:
 
 Web management API (admin session, `users.manage`): `GET /api/agents` (site keys, last sync status, queued count, recent commands), `POST /api/sites/:id/agent-key`, `DELETE /api/sites/:id/agent-key` (revoke), `POST /api/site-commands` (body `{siteId, type, payload}`), `DELETE /api/site-commands/:id` (cancel a queued command).
 
-The old standalone agent API (`/api/agent/config`, `/api/agent/heartbeat`, `/api/agent/results`) is removed. Existing installs must run `php scripts/setup.php` again to add the `site_commands`, `scan_candidates` and `subnet_scans` tables. The `robsiefken/sightline-agent` repo is no longer needed.
+The old standalone agent API (`/api/agent/config`, `/api/agent/heartbeat`, `/api/agent/results`) is removed. Existing installs must run the database setup again (open `/setup.php` and select **Update database**, or run `php scripts/setup.php` again) to add the `site_commands`, `scan_candidates` and `subnet_scans` tables. The `robsiefken/sightline-agent` repo is no longer needed.
 
 ## Update check
 
@@ -173,7 +181,7 @@ Website monitors need a scheduler to run checks when the page is not open. Add a
 | | `SIGHTLINE_COMMONS_IMAGE_SEARCH_URL` | Wikimedia Commons URL | Commons image search URL override. |
 | | `SIGHTLINE_DEVICE_IMAGE_FAILURE_TTL_MS` | `600000` | How long a failed device image lookup is remembered (1 second to 1 hour). |
 
-If the database is missing or not reachable, the API returns HTTP 503 with a message that says to run `php scripts/setup.php`; the UI can still load and shows the error.
+If the database is missing or not reachable, the API returns HTTP 503 with a message that says to open `/setup.php` or run `php scripts/setup.php`; the UI can still load and shows the error.
 
 ## Security notes
 
@@ -234,6 +242,8 @@ web/updates.php     weekly update check
 web/agents.php      site sync endpoints, queued site commands, site key management
 web/schema.sql      MySQL schema (data model matching core/model/types.ts)
 scripts/setup.php   database setup script
+web/setup_web.php   helpers for the browser database setup page
+public/setup.php    browser setup and upgrade page for shared hosting
 scripts/cron.php    scheduled monitor checks, update check, due schedules
 scripts/scan-worker.php  background worker for live SSH scans
 scripts/subnet-worker.php  background worker for read-only subnet investigations
