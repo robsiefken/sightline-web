@@ -21,6 +21,8 @@ export interface AppCapabilities {
   sharedContacts: boolean;
   /** True when this app can sync a local site up to the PHP web version (Node and portable apps). */
   siteSync: boolean;
+  /** True when this app can run read-only subnet investigation scans (Node and portable apps). */
+  subnetScan: boolean;
 }
 
 /** The Node and portable apps can run every feature. */
@@ -35,6 +37,7 @@ export const FULL_CAPABILITIES: AppCapabilities = {
   cloudSync: true,
   sharedContacts: true,
   siteSync: true,
+  subnetScan: true,
 };
 
 const ALL_PROTOCOLS: ScanProtocol[] = ['snmp', 'lldp', 'wmi', 'ssh'];
@@ -81,5 +84,6 @@ export function normalizeCapabilities(raw: unknown): AppCapabilities {
     cloudSync: bool(raw.cloudSync, FULL_CAPABILITIES.cloudSync),
     sharedContacts: bool(raw.sharedContacts, FULL_CAPABILITIES.sharedContacts),
     siteSync: bool(raw.siteSync, FULL_CAPABILITIES.siteSync),
+    subnetScan: bool(raw.subnetScan, FULL_CAPABILITIES.subnetScan),
   };
 }

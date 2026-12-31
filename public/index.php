@@ -269,6 +269,22 @@ try {
         handle_scan_candidate_ignore($m[1], $m[2]);
     }
 
+    // Subnet investigation (read-only).
+    if ($path === '/api/subnet-scans' && $method === 'GET') {
+        handle_subnet_scans_list();
+    }
+    if ($path === '/api/subnet-scans' && $method === 'POST') {
+        handle_subnet_scan_create();
+    }
+    if (preg_match('#^/api/subnet-scans/([A-Za-z0-9_:-]+)$#', $path, $m)) {
+        if ($method === 'GET') {
+            handle_subnet_scan_get($m[1]);
+        }
+        if ($method === 'DELETE') {
+            handle_subnet_scan_delete($m[1]);
+        }
+    }
+
     // Credentials.
     if ($path === '/api/credentials' && $method === 'GET') {
         handle_credentials_list();

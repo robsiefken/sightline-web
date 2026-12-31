@@ -96,7 +96,7 @@ The same shared UI and API contract as the Node app:
 - **Login and users:** first-run administrator setup, email login, HTTP-only session cookie (7 days), logout, change own password (signs out other sessions), theme. Users & roles with the same permission checks as the Node app (Administrator, Technician, Viewer plus custom roles). The server checks every permission on every API request.
 - **Inventory:** assets list with search, filters, sort and paging; manual add; full asset detail with findings and activity; admin-only system fields; bulk site move; pending scan changes (accept or dismiss); CSV and JSON export; categories, device types, sites, people, departments and manufacturers.
 - **Findings and reports:** findings list, summary, resolve/reopen; the Overview/Reports page (stats, distributions, recent assets/scans/activity, attention list, protocol health).
-- **Discovery:** scans page with a working **Demo lab** mode (synthetic demo assets and one finding; no packets are sent) and live **SSH** scans. A live SSH scan is queued and a background CLI worker (`scripts/scan-worker.php`, started by the web server) checks TCP port 22 (or the port in the SSH profile) on the target, opens an SSH session with the bundled phpseclib 3 library, runs one read-only shell probe and adds or updates the asset (manual fields stay in place). When the target is an IP range or CIDR block, new devices stay out of the inventory and show up in the **Found devices** card on the scan page. Select **Add** for each company device, or **Dismiss** for guest and other devices. Existing assets are still refreshed. The target is limited to 1024 addresses. Live SNMP, LLDP and WMI scans run in the Node app or portable app; the UI marks those protocols as not available on the web form.
+- **Discovery:** scans page with a working **Demo lab** mode (synthetic demo assets and one finding; no packets are sent) and live **SSH** scans. A live SSH scan is queued and a background CLI worker (`scripts/scan-worker.php`, started by the web server) checks TCP port 22 (or the port in the SSH profile) on the target, opens an SSH session with the bundled phpseclib 3 library, runs one read-only shell probe and adds or updates the asset (manual fields stay in place). When the target is an IP range or CIDR block, new devices stay out of the inventory and show up in the **Found devices** card on the scan page. Select **Add** for each company device, or **Dismiss** for guest and other devices. Existing assets are still refreshed. The target is limited to 1024 addresses. The **Subnet scan** page runs read-only subnet investigations with a background PHP worker (`scripts/subnet-worker.php`): it probes common TCP ports across a private subnet of up to 1024 addresses and uses a saved SSH profile (when selected) for OS and hardware facts. Found devices show in the page and history only, never in the inventory. Live SNMP, LLDP and WMI scans run in the Node app or portable app; the UI marks those protocols as not available on the web form.
 - **Website monitors:** add, edit, pause, delete and check now; HTTP 200–399 is up; response time, 24-hour uptime, recent checks, HTTPS certificate expiry, down/recovery alerts and the alert menu.
 - **Network tools:** DNS lookup, URL status, WHOIS/RDAP, TCP port check, ping and traceroute run from the PHP server with PHP functions and `ping`/`traceroute` commands.
 - **Integrations:** credential profiles and cloud accounts are stored with secrets encrypted (AES-256-GCM with the app key) and never shown again. SSH credential profiles can be tested against a host. SNMP and WMI credential tests, cloud sync, SSH/telnet terminals, remote power actions, the Windows command runner and Shared Contacts are **not available on the PHP site**; the UI hides them or marks them as available only in the Node app or portable app. The UI reads `/api/capabilities` to know what this form can run.
@@ -125,7 +125,7 @@ Command types the site app runs locally:
 
 Web management API (admin session, `users.manage`): `GET /api/agents` (site keys, last sync status, queued count, recent commands), `POST /api/sites/:id/agent-key`, `DELETE /api/sites/:id/agent-key` (revoke), `POST /api/site-commands` (body `{siteId, type, payload}`), `DELETE /api/site-commands/:id` (cancel a queued command).
 
-The old standalone agent API (`/api/agent/config`, `/api/agent/heartbeat`, `/api/agent/results`) is removed. Existing installs must run `php scripts/setup.php` again to add the `site_commands` and `scan_candidates` tables. The `robsiefken/sightline-agent` repo is no longer needed.
+The old standalone agent API (`/api/agent/config`, `/api/agent/heartbeat`, `/api/agent/results`) is removed. Existing installs must run `php scripts/setup.php` again to add the `site_commands`, `scan_candidates` and `subnet_scans` tables. The `robsiefken/sightline-agent` repo is no longer needed.
 
 ## Update check
 
@@ -198,13 +198,13 @@ export SIGHTLINE_DB_HOST=127.0.0.1 SIGHTLINE_DB_PORT=3306 SIGHTLINE_DB_NAME=sigh
        SIGHTLINE_APP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 php scripts/setup.php --force
 
-# 2. Run the smoke test (about 165 checks: UI, auth, CRUD, scans, updates, remote site sync and commands, monitors, tools)
+# 2. Run the smoke test (about 174 checks: UI, auth, CRUD, scans, updates, remote site sync and commands, monitors, tools, subnet scans)
 php tests/smoke.php
 ```
 
 It covers: UI and SPA fallback, first-run setup, login/logout, password/theme, health, meta, capabilities; sites/people/departments/manufacturers/device types/categories; users, roles, permissions and safeguards; assets CRUD, filters, bulk move, pending changes, exports; demo scans, live-scan rejections, findings; overview; credentials, cloud, schedules; update check (newer release, no-release 404); site keys, site sync (site-scoped asset create and update, manual status protection, web note kept, bad keys), queued commands (site scoping, delivery once, results, cancel, revocation); website monitors and alerts; network tools; device images from a mock provider; and the "not available on the PHP site" replies.
 
-Live SSH checks use a small mock SSH server (`tests/mock-ssh-server.cjs`). The smoke test starts it when Node and the `ssh2` package are available (the workspace `node_modules` or `SIGHTLINE_SSH2_MODULE`); otherwise those checks are skipped with a note. They cover SSH credential tests (good and bad password), a range SSH live scan that holds found devices for review, dismissing and adding a found device, asset creation and a later scan that updates the same asset.
+Live SSH checks use a small mock SSH server (`tests/mock-ssh-server.cjs`). The smoke test starts it when Node and the `ssh2` package are available (the workspace `node_modules` or `SIGHTLINE_SSH2_MODULE`); otherwise those checks are skipped with a note. They cover SSH credential tests (good and bad password), a range SSH live scan that holds found devices for review, dismissing and adding a found device, asset creation and a later scan that updates the same asset, plus a read-only subnet investigation that adds no assets.
 
 PHP syntax check for every file:
 
@@ -226,6 +226,7 @@ web/overview.php    overview/reports data, health
 web/integrations.php  scans, credentials, cloud accounts, schedules
 web/ssh_collector.php  SSH session, read-only probe and fact parsing (phpseclib 3)
 web/ssh_scan.php    live SSH scan runner, target expansion, TCP probe, asset merge
+web/subnet_scan.php read-only subnet investigation, storage, TCP probe and SSH facts
 web/device_image.php  device image lookup and cache
 web/monitors.php    website monitors, checks, alerts
 web/tools.php       DNS, URL, WHOIS/RDAP, port, ping, traceroute
@@ -235,6 +236,7 @@ web/schema.sql      MySQL schema (data model matching core/model/types.ts)
 scripts/setup.php   database setup script
 scripts/cron.php    scheduled monitor checks, update check, due schedules
 scripts/scan-worker.php  background worker for live SSH scans
+scripts/subnet-worker.php  background worker for read-only subnet investigations
 scripts/sync-core.mjs  copy core/ (+ built UI) from a sibling sightline checkout
 vendor/phpseclib/   bundled phpseclib 3 library (MIT) for SSH scans
 logs/scan-worker.log  worker errors (created on first use, gitignored)

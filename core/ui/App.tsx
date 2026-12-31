@@ -14,6 +14,7 @@ import { Overview } from './pages/Overview';
 import { Assets } from './pages/Assets';
 import { AssetDetail } from './pages/AssetDetail';
 import { Discovery } from './pages/Discovery';
+import { SubnetScan } from './pages/SubnetScan';
 import { Integrations } from './pages/Integrations';
 import { Findings } from './pages/Findings';
 import { Reports } from './pages/Reports';
@@ -208,6 +209,7 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
           <Route path="assets" element={canInventory ? <Assets /> : denied} />
           <Route path="assets/:id" element={canInventory ? <AssetDetail /> : denied} />
           <Route path="discovery" element={can('discovery.view') || can('discovery.run') ? <Discovery /> : denied} />
+          <Route path="subnet-scan" element={can('discovery.view') || can('discovery.run') ? <SubnetScan /> : denied} />
           <Route path="monitors" element={canInventory ? <WebsiteMonitors /> : denied} />
           <Route path="network-tools" element={canInventory ? <NetworkTools /> : denied} />
           <Route path="shared-contacts" element={canInventory ? <SharedContacts /> : denied} />

@@ -503,6 +503,38 @@ try {
         check('range SSH scan updates the existing asset', ($scan3['status'] ?? '') === 'completed' && ($scan3['discovered'] ?? -1) === 0 && ($scan3['updated'] ?? 0) === 1 && ($scan3['pendingCandidates'] ?? -1) === 0, 'scan ' . json_encode(['status' => $scan3['status'] ?? null, 'error' => $scan3['error'] ?? null]));
         $r = req('GET', '/api/assets?search=lt-smoke-01', null, $adminJar);
         check('SSH scan does not duplicate the asset', ($r['json']['total'] ?? 0) === 1);
+        // Read-only subnet investigation: finds the host, adds no assets.
+        $assetsBeforeSubnet = req('GET', '/api/assets?pageSize=1', null, $adminJar)['json']['total'] ?? -1;
+        $r = req('POST', '/api/subnet-scans', ['target' => '8.8.8.0/24'], $adminJar);
+        check('subnet scan rejects a public target', $r['status'] === 400);
+        $r = req('POST', '/api/subnet-scans', ['target' => '10.20.0.0/20'], $adminJar);
+        check('subnet scan rejects more than 1024 addresses', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', '1024'));
+        $r = req('POST', '/api/subnet-scans', ['target' => '127.0.0.0/30', 'sshCredentialId' => $sshCredId], $adminJar);
+        check('subnet investigation starts on the PHP worker', $r['status'] === 201 && ($r['json']['scan']['status'] ?? '') === 'queued' && ($r['json']['scan']['totalTargets'] ?? 0) === 2, 'body ' . $r['body']);
+        $subnetScanId = $r['json']['scan']['id'] ?? '';
+        $subnetScan = [];
+        $deadline = microtime(true) + 40;
+        while (microtime(true) < $deadline) {
+            $r = req('GET', '/api/subnet-scans/' . $subnetScanId, null, $adminJar);
+            $subnetScan = $r['json'] ?? [];
+            if (in_array($subnetScan['status'] ?? '', ['completed', 'failed'], true)) {
+                break;
+            }
+            usleep(300000);
+        }
+        $subnetLogs = implode("\n", array_map(fn ($l) => $l['message'] ?? '', $subnetScan['logs'] ?? []));
+        $found = $subnetScan['devices'][0] ?? [];
+        check('subnet investigation lists found devices with SSH facts', ($subnetScan['status'] ?? '') === 'completed' && count($subnetScan['devices'] ?? []) === 1 && ($found['ip'] ?? '') === '127.0.0.1' && ($found['hostname'] ?? '') === 'lt-smoke-01' && ($found['type'] ?? '') === 'workstation' && ($found['manufacturer'] ?? '') === 'Dell' && in_array('ssh', $found['sources'] ?? [], true) && in_array('network', $found['sources'] ?? [], true) && str_contains($subnetLogs, 'nothing added to the inventory'), 'scan ' . json_encode(['status' => $subnetScan['status'] ?? null, 'error' => $subnetScan['error'] ?? null, 'devices' => $subnetScan['devices'] ?? [], 'logs' => $subnetLogs]));
+        $r = req('GET', '/api/assets?pageSize=1', null, $adminJar);
+        check('subnet investigation does not change the inventory', ($r['json']['total'] ?? -2) === $assetsBeforeSubnet);
+        $r = req('GET', '/api/subnet-scans', null, $adminJar);
+        check('subnet investigation shows in history', $r['status'] === 200 && in_array($subnetScanId, array_column($r['json']['items'] ?? [], 'id'), true));
+        $r = req('DELETE', '/api/subnet-scans/' . $subnetScanId, null, $adminJar);
+        check('subnet investigation can be removed', $r['status'] === 200 && ($r['json']['ok'] ?? false) === true);
+        $r = req('GET', '/api/subnet-scans/' . $subnetScanId, null, $adminJar);
+        check('removed subnet investigation returns 404', $r['status'] === 404);
+        $r = req('GET', '/api/capabilities', null, $adminJar);
+        check('capabilities report subnet scan on the web form', ($r['json']['subnetScan'] ?? false) === true);
         $r = req('DELETE', '/api/credentials/' . $sshCredId, null, $adminJar);
         check('delete SSH credential', $r['status'] === 200);
     }

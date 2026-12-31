@@ -241,6 +241,25 @@ CREATE TABLE IF NOT EXISTS scan_candidates (
   CONSTRAINT fk_scan_candidates_scan FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Read-only subnet investigation results. These rows never become assets.
+CREATE TABLE IF NOT EXISTS subnet_scans (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  target VARCHAR(255) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'queued',
+  progress INT NOT NULL DEFAULT 0,
+  phase VARCHAR(120) NOT NULL DEFAULT 'Queued',
+  total_targets INT NOT NULL DEFAULT 0,
+  devices LONGTEXT NOT NULL,
+  logs LONGTEXT NOT NULL,
+  error TEXT NULL,
+  ssh_credential_id VARCHAR(64) NULL,
+  created_at VARCHAR(32) NOT NULL,
+  started_at VARCHAR(32) NULL,
+  completed_at VARCHAR(32) NULL,
+  duration_ms INT NULL,
+  KEY idx_subnet_scans_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS credentials (
   id VARCHAR(64) NOT NULL PRIMARY KEY,
   name VARCHAR(160) NOT NULL,

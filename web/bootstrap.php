@@ -736,6 +736,7 @@ require_once __DIR__ . '/capabilities.php';
 require_once __DIR__ . '/device_image.php';
 require_once __DIR__ . '/ssh_collector.php';
 require_once __DIR__ . '/ssh_scan.php';
+require_once __DIR__ . '/subnet_scan.php';
 require_once __DIR__ . '/integrations.php';
 require_once __DIR__ . '/monitors.php';
 require_once __DIR__ . '/tools.php';

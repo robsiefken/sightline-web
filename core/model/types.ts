@@ -519,3 +519,41 @@ export interface Paged<T> {
   pageSize: number;
   pages: number;
 }
+
+// ── Subnet investigation (read-only, never adds assets) ──────
+
+export type SubnetScanStatus = 'queued' | 'running' | 'completed' | 'failed';
+
+export interface SubnetScanDevice {
+  ip: string | null;
+  hostname: string;
+  type: AssetType;
+  manufacturer: string | null;
+  model: string | null;
+  serial: string | null;
+  os: string | null;
+  osVersion: string | null;
+  firmware: string | null;
+  mac: string | null;
+  openPorts: PortInfo[];
+  sources: DiscoverySource[];
+  lldpLinks: { localPort: string; neighbor: string; neighborPort: string | null; capabilities: string[] }[];
+  notes: string;
+}
+
+/** A read-only investigation scan of a subnet. Its devices are never added to the inventory. */
+export interface SubnetScan {
+  id: string;
+  target: string;
+  status: SubnetScanStatus;
+  progress: number;
+  phase: string;
+  totalTargets: number;
+  devices: SubnetScanDevice[];
+  logs: ScanLogEntry[];
+  error: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  durationMs: number | null;
+}

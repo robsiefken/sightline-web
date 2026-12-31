@@ -43,6 +43,8 @@ function app_capabilities(): array
         'sharedContacts' => false,
         // The web version receives sync from site apps and queues commands for them.
         'siteSync' => false,
+        // Subnet investigation runs on the PHP worker with TCP probes and optional SSH facts.
+        'subnetScan' => $ssh,
     ];
 }
 

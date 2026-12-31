@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Bell, BellRing, Boxes, Check, CheckCircle2, ChevronDown, ChevronRight, FileBarChart, Globe, KeyRound, LayoutDashboard, LogOut, Menu, Network, PlugZap, Plus, ScanSearch, Search, Settings as SettingsIcon, ShieldAlert, UserRound, Users, X, XCircle,
+  Bell, BellRing, Boxes, Check, CheckCircle2, ChevronDown, ChevronRight, FileBarChart, Globe, KeyRound, LayoutDashboard, LogOut, Menu, Network, PlugZap, Plus, Radar, ScanSearch, Search, Settings as SettingsIcon, ShieldAlert, UserRound, Users, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { PASSWORD_HINT, THEME_LABELS, THEMES, isStrongPassword, passwordError, type Permission, type Theme } from '../../model/auth';
@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true, key: 'overview', any: ['inventory.view'] },
   { to: '/assets', label: 'Assets', icon: Boxes, key: 'assets', any: ['inventory.view'] },
   { to: '/discovery', label: 'Discovery', icon: ScanSearch, key: 'discovery', any: ['discovery.view', 'discovery.run'] },
+  { to: '/subnet-scan', label: 'Subnet scan', icon: Radar, key: 'subnet-scan', any: ['discovery.view', 'discovery.run'] },
   { to: '/monitors', label: 'Website monitors', icon: Globe, key: 'monitors', any: ['inventory.view'] },
   { to: '/network-tools', label: 'Network Tools', icon: Network, key: 'network-tools', any: ['inventory.view'] },
   { to: '/findings', label: 'Findings', icon: ShieldAlert, key: 'findings', any: ['inventory.view', 'findings.manage'] },
@@ -32,6 +33,7 @@ const PAGE_NAMES: Record<string, string> = {
   '': 'Overview',
   assets: 'Assets',
   discovery: 'Discovery',
+  'subnet-scan': 'Subnet scan',
   monitors: 'Website monitors',
   'network-tools': 'Network Tools',
   'shared-contacts': 'Shared Contacts',
