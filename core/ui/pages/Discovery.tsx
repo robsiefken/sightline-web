@@ -4,9 +4,9 @@ import {
   CalendarClock, CheckCircle2, ChevronRight, Clock, FlaskConical, History, Info, Play, Plus, Radar,
   RefreshCw, ScanSearch, Share2, Trash2, TriangleAlert, XCircle,
 } from 'lucide-react';
-import type { Protocol, Scan, Schedule } from '../../model/types';
+import type { Protocol, Scan, ScanCandidate, Schedule } from '../../model/types';
 import {
-  apiDelete, apiGet, apiPatch, apiPost, formatDateTime, formatDuration, formatTime, hostCountHint, isPrivateTarget, pluralize, scheduleTargetHint,
+  ASSET_TYPE_LABELS, apiDelete, apiGet, apiPatch, apiPost, formatDateTime, formatDuration, formatTime, hostCountHint, isPrivateTarget, pluralize, scheduleTargetHint,
   timeAgo, type CredentialsResponse, type ScansResponse, type SchedulesResponse,
 } from '../lib/api';
 import { useAppActions, useCapabilities } from '../lib/app-context';
@@ -53,6 +53,8 @@ export function Discovery() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(scanParam);
+  const [candidates, setCandidates] = useState<ScanCandidate[]>([]);
+  const [candidateBusy, setCandidateBusy] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [deletingSchedule, setDeletingSchedule] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Schedule | null>(null);
@@ -87,7 +89,7 @@ export function Discovery() {
             const finished = scanRes.items.find((s) => s.id === oldId);
             if (finished) {
               changed = true;
-              if (finished.status === 'completed') toast(`${finished.name} completed · ${finished.discovered} new, ${finished.updated} refreshed.`, 'success');
+              if (finished.status === 'completed') toast(`${finished.name} completed · ${finished.discovered} new, ${finished.updated} refreshed${finished.pendingCandidates ? `, ${finished.pendingCandidates} found for review` : ''}.`, 'success');
               else if (finished.status === 'failed') toast(`${finished.name} failed. ${finished.error ?? ''}`.trim(), 'error');
             }
           }
@@ -139,6 +141,54 @@ export function Discovery() {
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [displayScan?.id, displayScan?.logs.length]);
+
+  const loadCandidates = useCallback(async (scanId: string) => {
+    try {
+      const res = await apiGet<{ items: ScanCandidate[] }>(`/api/scans/${scanId}/candidates`);
+      setCandidates(res.items);
+    } catch {
+      setCandidates([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!displayScan?.id) {
+      setCandidates([]);
+      return;
+    }
+    void loadCandidates(displayScan.id);
+  }, [displayScan?.id, displayScan?.status, displayScan?.pendingCandidates, loadCandidates]);
+
+  async function addCandidate(candidate: ScanCandidate) {
+    if (!displayScan) return;
+    setCandidateBusy(candidate.id);
+    try {
+      const res = await apiPost<{ asset: { hostname: string }; candidate: ScanCandidate }>(`/api/scans/${displayScan.id}/candidates/${candidate.id}/add`, {});
+      toast(`${res.asset.hostname} added to the inventory.`, 'success');
+      bumpRefresh();
+      await loadCandidates(displayScan.id);
+      void load(true);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not add the device.', 'error');
+    } finally {
+      setCandidateBusy(null);
+    }
+  }
+
+  async function ignoreCandidate(candidate: ScanCandidate) {
+    if (!displayScan) return;
+    setCandidateBusy(candidate.id);
+    try {
+      await apiPost(`/api/scans/${displayScan.id}/candidates/${candidate.id}/ignore`, {});
+      toast(`${candidate.hostname} stays out of the inventory.`, 'success');
+      await loadCandidates(displayScan.id);
+      void load(true);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not dismiss the device.', 'error');
+    } finally {
+      setCandidateBusy(null);
+    }
+  }
 
   function pickScan(id: string) {
     setSelectedId(id);
@@ -273,7 +323,7 @@ export function Discovery() {
             </>
           ) : (
             <div className="scan-console__empty">
-              <EmptyState icon={<ScanSearch size={28} />} title="No discovery scans yet" description="Start with a quick sweep of your network. Sightline probes common ports, queries SNMP and adds what it finds to your inventory." action={canRun ? <button type="button" className="btn btn--lime" onClick={() => openScan()}><Play size={15} /> Run your first scan</button> : undefined} />
+              <EmptyState icon={<ScanSearch size={28} />} title="No discovery scans yet" description="Start with a quick sweep of your network. Sightline probes common ports and queries SNMP. Single hosts go straight to your inventory; for address ranges you select which found devices to add." action={canRun ? <button type="button" className="btn btn--lime" onClick={() => openScan()}><Play size={15} /> Run your first scan</button> : undefined} />
             </div>
           )}
         </section>
@@ -318,6 +368,59 @@ export function Discovery() {
         </aside>
       </div>
 
+      {displayScan && candidates.length > 0 && (
+        <section className="card table-card">
+          <div className="card__head">
+            <div>
+              <h2 className="card__title">Found devices</h2>
+              <p className="card__sub">Range scans do not add devices automatically. Select Add for each device that belongs to the company. Dismiss the others so they stay out of the inventory.</p>
+            </div>
+            <span className="card__stamp"><Radar size={13} /> {pluralize(candidates.filter((c) => c.status === 'pending').length, 'device')} waiting for review</span>
+          </div>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr><th>Device</th><th>Type</th><th>Details</th><th>Status</th><th aria-label="Actions" /></tr>
+              </thead>
+              <tbody>
+                {candidates.map((candidate) => (
+                  <tr key={candidate.id}>
+                    <td>
+                      <div className="history-name">
+                        <span><strong>{candidate.hostname}</strong><small>{[candidate.ip, candidate.mac].filter(Boolean).join(' · ') || 'No address'}</small></span>
+                      </div>
+                    </td>
+                    <td>{ASSET_TYPE_LABELS[candidate.type] ?? candidate.type}</td>
+                    <td>
+                      <span>{[candidate.manufacturer, candidate.model].filter(Boolean).join(' ') || 'Unknown make'}</span>
+                      {candidate.os && <div className="page-sub">{candidate.os}{candidate.osVersion ? ` ${candidate.osVersion}` : ''}</div>}
+                      {candidate.openPorts.length > 0 && <div className="page-sub">Ports: {candidate.openPorts.map((port) => port.port).join(', ')}</div>}
+                      {candidate.sources.length > 0 && <div className="page-sub">via {candidate.sources.map((source) => source.toUpperCase()).join(', ')}</div>}
+                    </td>
+                    <td>
+                      {candidate.status === 'added' ? <span className="pill pill--success"><CheckCircle2 size={12} /> Added</span>
+                        : candidate.status === 'ignored' ? <span className="pill pill--neutral">Dismissed</span>
+                        : <span className="pill pill--amber">Waiting for review</span>}
+                    </td>
+                    <td>
+                      {candidate.status === 'pending' && canRun && (
+                        <div className="row-actions">
+                          <button type="button" className="btn btn--primary btn--sm" onClick={() => { void addCandidate(candidate); }} disabled={candidateBusy === candidate.id}>
+                            {candidateBusy === candidate.id ? <Spinner size={13} /> : <Plus size={13} />} Add
+                          </button>
+                          <button type="button" className="btn btn--ghost btn--sm" onClick={() => { void ignoreCandidate(candidate); }} disabled={candidateBusy === candidate.id}>Dismiss</button>
+                        </div>
+                      )}
+                      {candidate.status === 'added' && <span className="page-sub">In inventory</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <section className="card history-card">
         <div className="card__head">
           <div>
@@ -361,7 +464,7 @@ export function Discovery() {
                       <td><span className={cx('scan-pill', `scan-pill--${meta.cls}`)}>{scan.status === 'running' && <Spinner size={11} />}{meta.label}</span></td>
                       <td>
                         {scan.status === 'completed' || scan.status === 'running' ? (
-                          <span className="history-result"><b>{scan.discovered}</b> new · <b>{scan.updated}</b> refreshed</span>
+                          <span className="history-result"><b>{scan.discovered}</b> new · <b>{scan.updated}</b> refreshed{scan.pendingCandidates ? <> · <b>{scan.pendingCandidates}</b> to review</> : null}</span>
                         ) : scan.status === 'failed' ? <span className="muted">No changes</span> : <span className="muted">—</span>}
                       </td>
                       <td><span className="mono">{scan.durationMs !== null ? formatDuration(scan.durationMs) : scan.status === 'running' ? `${scan.progress}%` : '—'}</span></td>

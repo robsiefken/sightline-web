@@ -117,18 +117,21 @@ function scan_from_row(array $row): array
         'logs' => json_dec($row['logs'], []),
         'error' => $row['error'] ?? null,
         'createdAt' => $row['created_at'],
+        'pendingCandidates' => (int) ($row['pending_candidates'] ?? 0),
     ];
 }
 
+const SCAN_SELECT_SQL = "SELECT scans.*, (SELECT COUNT(*) FROM scan_candidates c WHERE c.scan_id = scans.id AND c.status = 'pending') AS pending_candidates FROM scans";
+
 function get_scan(string $id): ?array
 {
-    $row = db_one('SELECT * FROM scans WHERE id = ?', [$id]);
+    $row = db_one(SCAN_SELECT_SQL . ' WHERE id = ?', [$id]);
     return $row ? scan_from_row($row) : null;
 }
 
 function list_scans(int $limit = 100): array
 {
-    $rows = db_all('SELECT * FROM scans ORDER BY created_at DESC, id DESC LIMIT ' . max(1, $limit));
+    $rows = db_all(SCAN_SELECT_SQL . ' ORDER BY created_at DESC, id DESC LIMIT ' . max(1, $limit));
     return array_map('scan_from_row', $rows);
 }
 
@@ -166,6 +169,131 @@ function handle_scan_get(string $id): void
         throw new HttpError(404, 'Scan not found.');
     }
     json_out($scan);
+}
+
+// ── Found devices (range scan candidates) ───────────────────────────────────
+
+function scan_candidate_from_row(array $row): array
+{
+    $payload = json_dec($row['payload'] ?? null, []);
+    $payload = is_array($payload) ? $payload : [];
+    $fact = is_array($payload['fact'] ?? null) ? $payload['fact'] : [];
+    $source = is_string($payload['source'] ?? null) ? $payload['source'] : null;
+    $sources = is_array($fact['sources'] ?? null) ? array_values($fact['sources']) : ($source !== null ? [$source] : []);
+    $type = is_string($fact['type'] ?? null) && is_known_asset_type($fact['type']) ? $fact['type'] : 'unknown';
+    return [
+        'id' => $row['id'],
+        'scanId' => $row['scan_id'],
+        'status' => $row['status'],
+        'assetId' => $row['asset_id'] ?? null,
+        'createdAt' => $row['created_at'],
+        'resolvedAt' => $row['resolved_at'] ?? null,
+        'hostname' => (string) (($fact['hostname'] ?? '') !== '' ? $fact['hostname'] : (($fact['ip'] ?? '') !== '' ? $fact['ip'] : 'unknown')),
+        'ip' => $fact['ip'] ?? null,
+        'mac' => $fact['mac'] ?? null,
+        'type' => $type,
+        'manufacturer' => $fact['manufacturer'] ?? null,
+        'model' => $fact['model'] ?? null,
+        'serial' => $fact['serial'] ?? null,
+        'os' => $fact['os'] ?? null,
+        'osVersion' => $fact['os_version'] ?? ($fact['osVersion'] ?? null),
+        'firmware' => $fact['firmware'] ?? null,
+        'sources' => $sources,
+        'tags' => is_array($fact['tags'] ?? null) ? array_values($fact['tags']) : [],
+        'notes' => is_string($fact['notes'] ?? null) ? $fact['notes'] : '',
+        'openPorts' => is_array($fact['openPorts'] ?? null) ? array_values($fact['openPorts']) : [],
+    ];
+}
+
+function list_scan_candidates(string $scanId): array
+{
+    $rows = db_all('SELECT * FROM scan_candidates WHERE scan_id = ? ORDER BY created_at ASC, id ASC', [$scanId]);
+    return array_map('scan_candidate_from_row', $rows);
+}
+
+function add_scan_candidate(string $scanId, array $payload): string
+{
+    $id = new_id('cand');
+    q(
+        'INSERT INTO scan_candidates (id, scan_id, status, payload, created_at) VALUES (?, ?, ?, ?, ?)',
+        [$id, $scanId, 'pending', json_enc($payload), now_iso()]
+    );
+    return $id;
+}
+
+function handle_scan_candidates_list(string $scanId): void
+{
+    require_any_permission(['discovery.view', 'discovery.run']);
+    if (!get_scan($scanId)) {
+        throw new HttpError(404, 'Scan not found.');
+    }
+    json_out(['items' => list_scan_candidates($scanId)]);
+}
+
+function handle_scan_candidate_add(string $scanId, string $candidateId): void
+{
+    require_permission('discovery.run');
+    if (!get_scan($scanId)) {
+        throw new HttpError(404, 'Scan not found.');
+    }
+    $row = db_one('SELECT * FROM scan_candidates WHERE scan_id = ? AND id = ?', [$scanId, $candidateId]);
+    if (!$row) {
+        throw new HttpError(404, 'Found device not found.');
+    }
+    if ($row['status'] === 'ignored') {
+        throw new HttpError(400, 'This device was dismissed from the scan results.');
+    }
+    if ($row['status'] === 'added' && !empty($row['asset_id'])) {
+        $existing = get_asset((string) $row['asset_id']);
+        if ($existing !== null) {
+            json_out(['asset' => $existing, 'candidate' => scan_candidate_from_row($row)]);
+        }
+    }
+    $payload = json_dec($row['payload'] ?? null, []);
+    $fact = is_array($payload['fact'] ?? null) ? $payload['fact'] : null;
+    if ($fact === null || !isset($fact['ip'], $fact['hostname'])) {
+        throw new HttpError(400, 'This found device has no saved facts.');
+    }
+    $source = is_string($payload['source'] ?? null) ? $payload['source'] : 'ssh';
+    if ($source !== 'ssh') {
+        throw new HttpError(400, 'This web form can only add SSH devices.');
+    }
+    $credentialId = is_string($payload['sshCredentialId'] ?? null) ? $payload['sshCredentialId'] : null;
+    $saved = save_ssh_fact($fact, $scanId, $credentialId);
+    $assetId = (string) $saved['asset']['id'];
+    $now = now_iso();
+    q("UPDATE scan_candidates SET status = 'added', asset_id = ?, resolved_at = ? WHERE scan_id = ? AND id = ?", [$assetId, $now, $scanId, $candidateId]);
+    if ($saved['created']) {
+        add_activity('discovery', 'New asset discovered', "{$fact['hostname']} · {$fact['ip']} · via SSH", $assetId);
+    }
+    $r = req_scan_candidate_row($scanId, $candidateId);
+    json_out(['asset' => get_asset($assetId), 'candidate' => scan_candidate_from_row($r)]);
+}
+
+function req_scan_candidate_row(string $scanId, string $candidateId): array
+{
+    $row = db_one('SELECT * FROM scan_candidates WHERE scan_id = ? AND id = ?', [$scanId, $candidateId]);
+    if (!$row) {
+        throw new HttpError(404, 'Found device not found.');
+    }
+    return $row;
+}
+
+function handle_scan_candidate_ignore(string $scanId, string $candidateId): void
+{
+    require_permission('discovery.run');
+    if (!get_scan($scanId)) {
+        throw new HttpError(404, 'Scan not found.');
+    }
+    $row = req_scan_candidate_row($scanId, $candidateId);
+    if ($row['status'] === 'added') {
+        throw new HttpError(400, 'This device is already in the inventory.');
+    }
+    if ($row['status'] !== 'ignored') {
+        q("UPDATE scan_candidates SET status = 'ignored', resolved_at = ? WHERE scan_id = ? AND id = ?", [now_iso(), $scanId, $candidateId]);
+        $row = req_scan_candidate_row($scanId, $candidateId);
+    }
+    json_out(['candidate' => scan_candidate_from_row($row)]);
 }
 
 function create_demo_scan(string $name, string $target, string $profile, array $protocols, array $credentialIds): array

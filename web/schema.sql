@@ -228,6 +228,19 @@ CREATE TABLE IF NOT EXISTS scans (
   KEY idx_scans_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Devices found by a range or CIDR scan. They stay out of the inventory until a user selects Add.
+CREATE TABLE IF NOT EXISTS scan_candidates (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  scan_id VARCHAR(64) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  payload LONGTEXT NOT NULL,
+  asset_id VARCHAR(64) NULL,
+  created_at VARCHAR(32) NOT NULL,
+  resolved_at VARCHAR(32) NULL,
+  KEY idx_scan_candidates_scan (scan_id, status),
+  CONSTRAINT fk_scan_candidates_scan FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS credentials (
   id VARCHAR(64) NOT NULL PRIMARY KEY,
   name VARCHAR(160) NOT NULL,

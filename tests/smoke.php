@@ -434,8 +434,9 @@ try {
         req('DELETE', '/api/credentials/' . $badCredId, null, $adminJar);
         $r = req('POST', '/api/scans', ['target' => '10.0.0.0/8', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
         check('live SSH scan rejects a target with more than 1024 addresses', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', '1024'), 'body ' . $r['body']);
-        $r = req('POST', '/api/scans', ['target' => '127.0.0.1', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
-        check('live SSH scan starts on the PHP worker', $r['status'] === 201 && in_array($r['json']['scan']['status'] ?? '', ['queued', 'running', 'completed'], true), 'status ' . $r['status'] . ' ' . $r['body']);
+        // A range scan finds the mock host but does not add it automatically.
+        $r = req('POST', '/api/scans', ['target' => '127.0.0.0/30', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
+        check('live SSH range scan starts on the PHP worker', $r['status'] === 201 && in_array($r['json']['scan']['status'] ?? '', ['queued', 'running', 'completed'], true), 'status ' . $r['status'] . ' ' . $r['body']);
         $liveScanId = $r['json']['scan']['id'] ?? '';
         $scan = [];
         $deadline = microtime(true) + 30;
@@ -448,11 +449,23 @@ try {
             usleep(300000);
         }
         $logText = implode("\n", array_map(fn ($l) => $l['message'] ?? '', $scan['logs'] ?? []));
-        check('live SSH scan collects facts from the mock host', ($scan['status'] ?? '') === 'completed' && ($scan['discovered'] ?? 0) === 1 && str_contains($logText, 'lt-smoke-01'), 'scan ' . json_encode(['status' => $scan['status'] ?? null, 'error' => $scan['error'] ?? null, 'logs' => $logText]));
+        check('range SSH scan keeps found devices for review', ($scan['status'] ?? '') === 'completed' && ($scan['discovered'] ?? -1) === 0 && ($scan['updated'] ?? -1) === 0 && ($scan['pendingCandidates'] ?? 0) === 1 && str_contains($logText, 'lt-smoke-01') && str_contains($logText, 'wait for review'), 'scan ' . json_encode(['status' => $scan['status'] ?? null, 'error' => $scan['error'] ?? null, 'logs' => $logText]));
         $r = req('GET', '/api/assets?search=lt-smoke-01', null, $adminJar);
-        $sshAsset = $r['json']['items'][0] ?? [];
-        check('SSH scan adds the host as a workstation asset', $r['status'] === 200 && ($sshAsset['hostname'] ?? '') === 'lt-smoke-01' && ($sshAsset['manufacturer'] ?? '') === 'Dell' && ($sshAsset['model'] ?? '') === 'OptiPlex 7080' && ($sshAsset['os'] ?? '') === 'Ubuntu' && ($sshAsset['osVersion'] ?? '') === '24.04.1 LTS' && ($sshAsset['type'] ?? '') === 'workstation' && in_array('ssh', $sshAsset['sources'] ?? [], true), 'asset ' . json_encode($sshAsset));
-        $r = req('POST', '/api/scans', ['target' => '127.0.0.1', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
+        check('range SSH scan does not add the device to the inventory', ($r['status'] ?? 0) === 200 && ($r['json']['total'] ?? -1) === 0);
+        $r = req('GET', '/api/scans/' . $liveScanId . '/candidates', null, $adminJar);
+        $candidate = $r['json']['items'][0] ?? [];
+        $candidateId = $candidate['id'] ?? '';
+        check('scan candidates list the found device', $r['status'] === 200 && count($r['json']['items'] ?? []) === 1 && ($candidate['status'] ?? '') === 'pending' && ($candidate['hostname'] ?? '') === 'lt-smoke-01' && ($candidate['ip'] ?? '') === '127.0.0.1' && ($candidate['manufacturer'] ?? '') === 'Dell' && ($candidate['type'] ?? '') === 'workstation', 'body ' . $r['body']);
+        $r = req('POST', '/api/scans/' . $liveScanId . '/candidates/cand_missing/add', [], $adminJar);
+        check('adding an unknown found device returns 404', $r['status'] === 404);
+        $r = req('POST', '/api/scans/' . $liveScanId . '/candidates/' . $candidateId . '/ignore', [], $adminJar);
+        check('dismissing a found device works', $r['status'] === 200 && ($r['json']['candidate']['status'] ?? '') === 'ignored');
+        $r = req('GET', '/api/scans/' . $liveScanId, null, $adminJar);
+        check('dismissed device lowers the review count', ($r['json']['pendingCandidates'] ?? -1) === 0);
+        $r = req('POST', '/api/scans/' . $liveScanId . '/candidates/' . $candidateId . '/add', [], $adminJar);
+        check('a dismissed device cannot be added', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'dismissed'));
+        // A second range scan offers the device again. Select Add this time.
+        $r = req('POST', '/api/scans', ['target' => '127.0.0.0/30', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
         $secondScanId = $r['json']['scan']['id'] ?? '';
         $scan2 = [];
         $deadline = microtime(true) + 30;
@@ -464,7 +477,30 @@ try {
             }
             usleep(300000);
         }
-        check('second SSH scan updates the same asset', ($scan2['status'] ?? '') === 'completed' && ($scan2['discovered'] ?? -1) === 0 && ($scan2['updated'] ?? 0) === 1, 'scan ' . json_encode(['status' => $scan2['status'] ?? null, 'error' => $scan2['error'] ?? null]));
+        check('second range SSH scan finds the device again', ($scan2['status'] ?? '') === 'completed' && ($scan2['discovered'] ?? -1) === 0 && ($scan2['pendingCandidates'] ?? 0) === 1, 'scan ' . json_encode(['status' => $scan2['status'] ?? null, 'error' => $scan2['error'] ?? null]));
+        $r = req('GET', '/api/scans/' . $secondScanId . '/candidates', null, $adminJar);
+        $candidate2Id = $r['json']['items'][0]['id'] ?? '';
+        $r = req('POST', '/api/scans/' . $secondScanId . '/candidates/' . $candidate2Id . '/add', [], $adminJar);
+        check('adding a found device creates the asset', $r['status'] === 200 && ($r['json']['asset']['hostname'] ?? '') === 'lt-smoke-01' && ($r['json']['candidate']['status'] ?? '') === 'added' && ($r['json']['candidate']['assetId'] ?? '') === ($r['json']['asset']['id'] ?? 'x'), 'body ' . $r['body']);
+        $r = req('GET', '/api/scans/' . $secondScanId, null, $adminJar);
+        check('adding the device clears the review count', ($r['json']['pendingCandidates'] ?? -1) === 0);
+        $r = req('GET', '/api/assets?search=lt-smoke-01', null, $adminJar);
+        $sshAsset = $r['json']['items'][0] ?? [];
+        check('SSH scan adds the host as a workstation asset', $r['status'] === 200 && ($sshAsset['hostname'] ?? '') === 'lt-smoke-01' && ($sshAsset['manufacturer'] ?? '') === 'Dell' && ($sshAsset['model'] ?? '') === 'OptiPlex 7080' && ($sshAsset['os'] ?? '') === 'Ubuntu' && ($sshAsset['osVersion'] ?? '') === '24.04.1 LTS' && ($sshAsset['type'] ?? '') === 'workstation' && in_array('ssh', $sshAsset['sources'] ?? [], true), 'asset ' . json_encode($sshAsset));
+        // A third range scan updates the existing asset and adds nothing new.
+        $r = req('POST', '/api/scans', ['target' => '127.0.0.0/30', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
+        $thirdScanId = $r['json']['scan']['id'] ?? '';
+        $scan3 = [];
+        $deadline = microtime(true) + 30;
+        while (microtime(true) < $deadline) {
+            $r = req('GET', '/api/scans/' . $thirdScanId, null, $adminJar);
+            $scan3 = $r['json'] ?? [];
+            if (in_array($scan3['status'] ?? '', ['completed', 'failed'], true)) {
+                break;
+            }
+            usleep(300000);
+        }
+        check('range SSH scan updates the existing asset', ($scan3['status'] ?? '') === 'completed' && ($scan3['discovered'] ?? -1) === 0 && ($scan3['updated'] ?? 0) === 1 && ($scan3['pendingCandidates'] ?? -1) === 0, 'scan ' . json_encode(['status' => $scan3['status'] ?? null, 'error' => $scan3['error'] ?? null]));
         $r = req('GET', '/api/assets?search=lt-smoke-01', null, $adminJar);
         check('SSH scan does not duplicate the asset', ($r['json']['total'] ?? 0) === 1);
         $r = req('DELETE', '/api/credentials/' . $sshCredId, null, $adminJar);

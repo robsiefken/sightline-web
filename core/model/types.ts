@@ -332,6 +332,34 @@ export interface Scan {
   logs: ScanLogEntry[];
   error: string | null;
   createdAt: string;
+  /** Devices found by a range scan that wait for the user to add or dismiss them. */
+  pendingCandidates?: number;
+}
+
+export type ScanCandidateStatus = 'pending' | 'added' | 'ignored';
+
+/** One device found by a range scan. It is not in the inventory until the user selects Add. */
+export interface ScanCandidate {
+  id: string;
+  scanId: string;
+  status: ScanCandidateStatus;
+  assetId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  hostname: string;
+  ip: string | null;
+  mac: string | null;
+  type: AssetType;
+  manufacturer: string | null;
+  model: string | null;
+  serial: string | null;
+  os: string | null;
+  osVersion: string | null;
+  firmware: string | null;
+  sources: DiscoverySource[];
+  tags: string[];
+  notes: string;
+  openPorts: PortInfo[];
 }
 
 export interface Credential {

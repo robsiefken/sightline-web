@@ -170,14 +170,20 @@ function tcp_probe_ips(array $ips, int $port, float $timeout = 1.2): array
  * Create or update an asset from SSH facts. Manual fields are left alone.
  * Returns ['asset' => row, 'created' => bool].
  */
+function find_ssh_existing_asset(array $fact): ?array
+{
+    $row = db_one('SELECT * FROM assets WHERE ip = ? AND is_demo = 0 ORDER BY created_at ASC LIMIT 1', [(string) $fact['ip']]);
+    if (!$row) {
+        $row = db_one('SELECT * FROM assets WHERE hostname = ? AND is_demo = 0 ORDER BY created_at ASC LIMIT 1', [$fact['hostname']]);
+    }
+    return $row ?: null;
+}
+
 function save_ssh_fact(array $fact, string $scanId, ?string $credentialId): array
 {
     $now = now_iso();
     $ip = (string) $fact['ip'];
-    $row = db_one('SELECT * FROM assets WHERE ip = ? AND is_demo = 0 ORDER BY created_at ASC LIMIT 1', [$ip]);
-    if (!$row) {
-        $row = db_one('SELECT * FROM assets WHERE hostname = ? AND is_demo = 0 ORDER BY created_at ASC LIMIT 1', [$fact['hostname']]);
-    }
+    $row = find_ssh_existing_asset($fact);
     $fields = [
         'hostname' => mb_substr((string) $fact['hostname'], 0, 255),
         'type' => (string) $fact['type'],
@@ -293,6 +299,10 @@ function run_ssh_scan(string $scanId): void
         if ($expanded['kind'] === 'hostname') {
             scan_log($scanId, "{$scan['target']} resolved to " . implode(', ', $ips) . '.');
         }
+        $isRange = in_array($expanded['kind'], ['cidr', 'range'], true) || count($ips) > 1;
+        if ($isRange) {
+            scan_log($scanId, 'Range scan: found devices wait for review. Nothing is added to the inventory until you select Add for a device.');
+        }
 
         scan_update($scanId, ['progress' => 15, 'phase' => 'Probing TCP port ' . $port]);
         scan_log($scanId, 'Checking ' . count($ips) . ' address' . (count($ips) === 1 ? '' : 'es') . " for an open TCP port $port.");
@@ -301,6 +311,7 @@ function run_ssh_scan(string $scanId): void
 
         $discovered = 0;
         $updated = 0;
+        $pending = 0;
         $errorsShown = 0;
         $total = max(1, count($candidates));
         $done = 0;
@@ -309,6 +320,11 @@ function run_ssh_scan(string $scanId): void
                 $fact = ssh_collect($ip, $cfg);
                 if ($fact === null) {
                     scan_log($scanId, "SSH $ip: the session opened, but the host did not return POSIX inventory data.", 'warn');
+                } elseif ($isRange && find_ssh_existing_asset($fact) === null) {
+                    // A range can include guest and other non-company devices. Keep new ones for review.
+                    add_scan_candidate($scanId, ['fact' => $fact, 'source' => 'ssh', 'sshCredentialId' => (string) $credential['id']]);
+                    $pending++;
+                    scan_log($scanId, "SSH $ip: {$fact['hostname']} · {$fact['type']} · waiting for review (not added).", 'info');
                 } else {
                     $saved = save_ssh_fact($fact, $scanId, (string) $credential['id']);
                     if ($saved['created']) {
@@ -331,15 +347,19 @@ function run_ssh_scan(string $scanId): void
         }
         $durationMs = max(0, (int) round((microtime(true) - (float) strtotime($now)) * 1000));
         $warn = $errorsShown > 0 ? ' · some hosts failed' : '';
+        $pendingText = $pending > 0 ? " · $pending waiting for review" : '';
+        if ($pending > 0) {
+            scan_log($scanId, "$pending device" . ($pending === 1 ? '' : 's') . ' found for review. Open the scan results and select Add for each device you want in the inventory.', 'info');
+        }
         $summary = count($candidates) === 0
             ? "No hosts with TCP port $port open on {$scan['target']}."
-            : "SSH scan complete · $discovered new asset" . ($discovered === 1 ? '' : 's') . " · $updated refreshed$warn";
+            : "SSH scan complete · $discovered new asset" . ($discovered === 1 ? '' : 's') . " · $updated refreshed$pendingText$warn";
         scan_log($scanId, $summary, count($candidates) === 0 ? 'warn' : 'success');
         scan_update($scanId, [
             'status' => 'completed', 'progress' => 100, 'phase' => 'Completed',
             'discovered' => $discovered, 'updated' => $updated, 'completed_at' => now_iso(), 'duration_ms' => $durationMs,
         ]);
-        add_activity('scan', "{$scan['name']} completed", "$discovered new · $updated refreshed · SSH");
+        add_activity('scan', "{$scan['name']} completed", "$discovered new · $updated refreshed$pendingText · SSH");
     } catch (\Throwable $e) {
         scan_fail($scanId, $e->getMessage());
         add_activity('scan', "{$scan['name']} failed", $e->getMessage());

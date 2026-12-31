@@ -259,6 +259,15 @@ try {
     if (preg_match('#^/api/scans/([A-Za-z0-9_:-]+)$#', $path, $m) && $method === 'GET') {
         handle_scan_get($m[1]);
     }
+    if (preg_match('#^/api/scans/([A-Za-z0-9_:-]+)/candidates$#', $path, $m) && $method === 'GET') {
+        handle_scan_candidates_list($m[1]);
+    }
+    if (preg_match('#^/api/scans/([A-Za-z0-9_:-]+)/candidates/([A-Za-z0-9_:-]+)/add$#', $path, $m) && $method === 'POST') {
+        handle_scan_candidate_add($m[1], $m[2]);
+    }
+    if (preg_match('#^/api/scans/([A-Za-z0-9_:-]+)/candidates/([A-Za-z0-9_:-]+)/ignore$#', $path, $m) && $method === 'POST') {
+        handle_scan_candidate_ignore($m[1], $m[2]);
+    }
 
     // Credentials.
     if ($path === '/api/credentials' && $method === 'GET') {
