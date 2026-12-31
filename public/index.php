@@ -92,6 +92,11 @@ try {
         throw new HttpError(503, 'Shared Contacts is not available on the PHP site.');
     }
 
+    // Capabilities of this form (the shared UI hides or marks features it cannot run).
+    if ($path === '/api/capabilities' && $method === 'GET') {
+        handle_capabilities();
+    }
+
     // Account.
     if ($path === '/api/account/password' && $method === 'PATCH') {
         handle_account_password();
@@ -206,11 +211,7 @@ try {
         handle_asset_check_status($m[1]);
     }
     if (preg_match('#^/api/assets/([A-Za-z0-9_:-]+)/device-image$#', $path, $m) && $method === 'GET') {
-        require_permission('inventory.view');
-        if (!get_asset_row($m[1])) {
-            throw new HttpError(404, 'Asset not found.');
-        }
-        json_out(['image' => null]);
+        handle_asset_device_image($m[1]);
     }
     if (preg_match('#^/api/assets/([A-Za-z0-9_:-]+)/ssh-terminal$#', $path, $m) && $method === 'POST') {
         handle_asset_not_available('SSH terminal');

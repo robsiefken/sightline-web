@@ -6,7 +6,7 @@ import {
 import { isPrivateIp, isValidHostname, isValidHostTarget } from '../../model/network';
 import type { CloudAccount, CloudProvider, Credential } from '../../model/types';
 import { apiDelete, apiGet, apiPost, formatDate, timeAgo, type CloudResponse, type CredentialsResponse, type RuntimeInfo } from '../lib/api';
-import { useAppActions } from '../lib/app-context';
+import { useAppActions, useCapabilities } from '../lib/app-context';
 import { scrollModalToTop } from '../lib/modal-scroll';
 import { ConfirmDialog, EmptyState, Field, InlineNotice, Modal, PageSkeleton, Spinner, cx } from '../components/ui';
 
@@ -49,7 +49,9 @@ function ProviderMark({ provider, size = 'md' }: { provider: CloudProvider; size
 
 export function Integrations() {
   const { toast, refreshTick, bumpRefresh, can } = useAppActions();
+  const capabilities = useCapabilities();
   const canManage = can('integrations.manage');
+  const canTestCredential = (cred: Credential): boolean => Boolean(capabilities.credentialTests[cred.protocol]);
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [clouds, setClouds] = useState<CloudAccount[]>([]);
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
@@ -148,13 +150,18 @@ export function Integrations() {
         </div>
         {canManage && (
           <div className="page-head__actions">
-            <button type="button" className="btn btn--secondary" onClick={() => setCloudModalOpen(true)}><Cloud size={15} /> Connect cloud account</button>
+            {capabilities.cloudSync && <button type="button" className="btn btn--secondary" onClick={() => setCloudModalOpen(true)}><Cloud size={15} /> Connect cloud account</button>}
             <button type="button" className="btn btn--primary" onClick={() => setCredModal((prev) => ({ open: true, key: prev.key + 1 }))}><Plus size={16} /> Add credential</button>
           </div>
         )}
       </div>
 
       {error && <InlineNotice tone="error">{error} <button className="link-btn" onClick={load}>Try again</button></InlineNotice>}
+      {capabilities.form === 'php' && (
+        <InlineNotice tone="neutral">
+          On this web form, live scans and credential tests run for SSH only. WMI, SNMP and LLDP live scans, terminals, scheduled discovery and cloud sync run in the Node app or portable app.
+        </InlineNotice>
+      )}
 
       <div className="integration-summary">
         <div className="integration-summary__item"><KeyRound size={16} /><span><b>{credentials.length}</b> credential profiles</span></div>
@@ -232,7 +239,9 @@ export function Integrations() {
                       </div>
                       {canManage && (
                         <div className="cred-row__actions">
-                          {!cred.isDemo && <button type="button" className="btn btn--ghost btn--xs" onClick={() => setTestCred(cred)}><Activity size={13} /> Test</button>}
+                          {!cred.isDemo && (canTestCredential(cred)
+                            ? <button type="button" className="btn btn--ghost btn--xs" onClick={() => setTestCred(cred)}><Activity size={13} /> Test</button>
+                            : <span className="mini-tag mini-tag--amber" title="Credential tests for this protocol run in the Node app or portable app">Test in Node app</span>)}
                           <button type="button" className="icon-btn icon-btn--sm" onClick={() => { setDeleteError(null); setDeleteTarget({ kind: 'credential', cred }); }} disabled={deletingId === cred.id} aria-label={`Delete ${cred.name}`}>{deletingId === cred.id ? <Spinner size={13} /> : <Trash2 size={14} />}</button>
                         </div>
                       )}
@@ -260,11 +269,23 @@ export function Integrations() {
             <h2 className="section-title">Cloud accounts</h2>
             <p className="page-sub">Sync servers and exposure facts from AWS, Azure and Google Cloud with read-only credentials.</p>
           </div>
-          {canManage && <button type="button" className="btn btn--secondary" onClick={() => setCloudModalOpen(true)}><Plus size={15} /> Connect account</button>}
+          {canManage && capabilities.cloudSync && <button type="button" className="btn btn--secondary" onClick={() => setCloudModalOpen(true)}><Plus size={15} /> Connect account</button>}
         </div>
+        {!capabilities.cloudSync && (
+          <InlineNotice tone="neutral" icon={<Cloud size={15} />}>
+            Cloud sync runs in the Node app or portable app. This web form can show saved cloud accounts, but cannot connect or sync them.
+          </InlineNotice>
+        )}
         {clouds.length === 0 ? (
           <div className="card">
-            <EmptyState icon={<Cloud size={28} />} title="No cloud accounts connected" description="Connect AWS, Azure or Google Cloud with a read-only role. Instances appear in the same inventory as your network devices." action={canManage ? <button type="button" className="btn btn--primary" onClick={() => setCloudModalOpen(true)}><Plus size={15} /> Connect cloud account</button> : undefined} />
+            <EmptyState
+              icon={<Cloud size={28} />}
+              title={capabilities.cloudSync ? 'No cloud accounts connected' : 'No cloud accounts saved'}
+              description={capabilities.cloudSync
+                ? 'Connect AWS, Azure or Google Cloud with a read-only role. Instances appear in the same inventory as your network devices.'
+                : 'Connect and sync cloud accounts in the Node app or portable app.'}
+              action={canManage && capabilities.cloudSync ? <button type="button" className="btn btn--primary" onClick={() => setCloudModalOpen(true)}><Plus size={15} /> Connect cloud account</button> : undefined}
+            />
           </div>
         ) : (
           <div className="cloud-grid">
@@ -279,8 +300,8 @@ export function Integrations() {
                       <h3>{account.name}</h3>
                       <span>{meta.name} <span className="cloud-card__id mono">· {account.accountId.length > 28 ? `${account.accountId.slice(0, 26)}…` : account.accountId}</span></span>
                     </div>
-                    <span className={cx('pill', account.isDemo ? 'pill--amber' : account.status === 'error' ? 'pill--danger' : account.status === 'syncing' ? 'pill--info' : 'pill--ok')}>
-                      {syncing ? <><Spinner size={11} /> Syncing</> : account.status === 'error' ? <><XCircle size={12} /> Sync error</> : account.isDemo ? <><FlaskConical size={12} /> Sample</> : <><span className="pulse-dot" /> Connected</>}
+                    <span className={cx('pill', account.isDemo ? 'pill--amber' : account.status === 'error' ? 'pill--danger' : account.status === 'syncing' ? 'pill--info' : account.status === 'saved' ? 'pill--neutral' : 'pill--ok')}>
+                      {syncing ? <><Spinner size={11} /> Syncing</> : account.status === 'error' ? <><XCircle size={12} /> Sync error</> : account.isDemo ? <><FlaskConical size={12} /> Sample</> : account.status === 'saved' ? <>Saved only</> : <><span className="pulse-dot" /> Connected</>}
                     </span>
                   </div>
 
@@ -307,9 +328,11 @@ export function Integrations() {
 
                   {canManage && (
                     <div className="cloud-card__foot">
-                      <button type="button" className="btn btn--secondary btn--sm" disabled={account.isDemo || syncing} onClick={() => syncCloud(account)} title={account.isDemo ? 'Sample accounts cannot be synced. Add a real account with read-only credentials.' : 'Pull fresh inventory from this provider'}>
-                        {syncing ? <Spinner size={13} /> : <RefreshCw size={14} />} {syncing ? 'Syncing…' : 'Sync now'}
-                      </button>
+                      {capabilities.cloudSync && (
+                        <button type="button" className="btn btn--secondary btn--sm" disabled={account.isDemo || syncing} onClick={() => syncCloud(account)} title={account.isDemo ? 'Sample accounts cannot be synced. Add a real account with read-only credentials.' : 'Pull fresh inventory from this provider'}>
+                          {syncing ? <Spinner size={13} /> : <RefreshCw size={14} />} {syncing ? 'Syncing…' : 'Sync now'}
+                        </button>
+                      )}
                       <button type="button" className="btn btn--ghost btn--sm btn--danger-text" onClick={() => { setDeleteError(null); setDeleteTarget({ kind: 'cloud', account }); }} disabled={deletingId === account.id}>
                         {deletingId === account.id ? <Spinner size={13} /> : <Trash2 size={14} />} Remove
                       </button>
@@ -318,7 +341,7 @@ export function Integrations() {
                 </article>
               );
             })}
-            {canManage && (
+            {canManage && capabilities.cloudSync && (
               <button type="button" className="cloud-add-tile" onClick={() => setCloudModalOpen(true)}>
                 <span className="cloud-add-tile__icon"><Plus size={20} /></span>
                 <strong>Connect another cloud</strong>
@@ -370,7 +393,7 @@ export function Integrations() {
           onCreated={(account) => {
             setClouds((prev) => [...prev, account]);
             setCloudModalOpen(false);
-            toast('Cloud account connected. Use "Sync now" to pull instances.', 'success');
+            toast(capabilities.cloudSync ? 'Cloud account connected. Use "Sync now" to pull instances.' : 'Cloud account saved. Cloud sync runs in the Node app or portable app.', 'success');
             bumpRefresh();
           }}
         />

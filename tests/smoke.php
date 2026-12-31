@@ -69,6 +69,21 @@ function stop_server($proc): void
     }
 }
 
+function wait_for_status($scanId, $jar, float $seconds = 30): array
+{
+    $scan = [];
+    $deadline = microtime(true) + $seconds;
+    while (microtime(true) < $deadline) {
+        $r = req('GET', '/api/scans/' . $scanId, null, $jar);
+        $scan = $r['json'] ?? [];
+        if (in_array($scan['status'] ?? '', ['completed', 'failed'], true)) {
+            return $scan;
+        }
+        usleep(300000);
+    }
+    return $scan;
+}
+
 $passes = 0;
 $failures = [];
 function check(string $name, bool $ok, string $detail = ''): void
@@ -179,10 +194,45 @@ $baseUrl = "http://127.0.0.1:$sitePort";
 $mockUrl = "http://127.0.0.1:$mockPort";
 $logDir = sys_get_temp_dir();
 $mockProc = start_server($phpCli, $root, $mockPort, [__DIR__ . '/mock-router.php'], ['MOCK_STATE' => $stateFile, 'SIGHTLINE_DISABLE_UPDATE_CHECK' => '1'], "$logDir/sightline-smoke-mock.log");
+
+// Optional mock SSH server for live SSH scan tests (needs Node and the ssh2 package).
+$sshPort = 0;
+$sshProc = null;
+$ssh2Module = getenv('SIGHTLINE_SSH2_MODULE') ?: dirname(__DIR__, 3) . '/node_modules/ssh2';
+$nodeBin = getenv('SIGHTLINE_NODE_BIN') ?: 'node';
+$nodePath = trim((string) @shell_exec('command -v ' . escapeshellarg($nodeBin) . ' 2>/dev/null'));
+if ($nodePath !== '' && is_dir($ssh2Module)) {
+    $sshLog = "$logDir/sightline-smoke-ssh.log";
+    $sshDesc = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $sshLog, 'a']];
+    $sshPipes = [];
+    $sshProc = @proc_open([$nodePath, __DIR__ . '/mock-ssh-server.cjs'], $sshDesc, $sshPipes, $root, array_merge(getenv(), ['SIGHTLINE_SSH2_MODULE' => $ssh2Module]));
+    if (is_resource($sshProc)) {
+        stream_set_blocking($sshPipes[1], false);
+        $deadline = microtime(true) + 10;
+        $buffer = '';
+        while (microtime(true) < $deadline) {
+            $line = fgets($sshPipes[1]);
+            if (is_string($line)) {
+                $buffer .= $line;
+                if (preg_match('/^PORT (\d+)/m', $buffer, $m) === 1) {
+                    $sshPort = (int) $m[1];
+                    break;
+                }
+            } else {
+                usleep(100000);
+            }
+        }
+    }
+}
+if ($sshPort === 0) {
+    echo "  NOTE  Mock SSH server not started; SSH live scan checks will be skipped.\n";
+}
+
 $siteProc = start_server($phpCli, $root, $sitePort, ['-t', 'public', 'public/router.php'], [
     'SIGHTLINE_DB_HOST' => $config['host'], 'SIGHTLINE_DB_PORT' => $config['port'], 'SIGHTLINE_DB_NAME' => $config['name'],
     'SIGHTLINE_DB_USER' => $config['user'], 'SIGHTLINE_DB_PASSWORD' => $config['password'], 'SIGHTLINE_APP_KEY' => $config['app_key'],
     'SIGHTLINE_UPDATE_API_BASE' => $mockUrl, 'SIGHTLINE_RDAP_BASE_URL' => "$mockUrl/rdap", 'SIGHTLINE_DISABLE_UPDATE_CHECK' => '1',
+    'SIGHTLINE_DEVICE_IMAGE_SEARCH_URL' => "$mockUrl/openverse", 'SIGHTLINE_COMMONS_IMAGE_SEARCH_URL' => "$mockUrl/commons",
 ], "$logDir/sightline-smoke-site.log");
 
 $adminJar = jar_file('admin');
@@ -230,6 +280,9 @@ try {
     check('signed-in health returns full details', $r['status'] === 200 && isset($r['json']['counts']['assets'], $r['json']['protocolHealth']));
     $r = req('GET', '/api/meta', null, $adminJar);
     check('meta lists type labels and profiles', $r['status'] === 200 && ($r['json']['typeLabels']['server'] ?? '') === 'Servers' && count($r['json']['profiles'] ?? []) === 7);
+    $r = req('GET', '/api/capabilities', null, $adminJar);
+    $cap = $r['json'] ?? [];
+    check('capabilities describe the PHP form limits', $r['status'] === 200 && ($cap['form'] ?? '') === 'php' && ($cap['scans']['live'] ?? false) === true && ($cap['scans']['protocols'] ?? []) === ['ssh'] && ($cap['deviceImages'] ?? false) === true && ($cap['credentialTests']['ssh'] ?? false) === true && ($cap['credentialTests']['snmp'] ?? true) === false && ($cap['terminals']['ssh'] ?? true) === false && ($cap['windowsActions']['power'] ?? true) === false && ($cap['schedules'] ?? true) === false && ($cap['cloudSync'] ?? true) === false && ($cap['sharedContacts'] ?? true) === false, 'body ' . $r['body']);
 
     echo "\nSites, directories and categories\n";
     $r = req('POST', '/api/sites', ['name' => 'Denver Office'], $adminJar);
@@ -341,7 +394,11 @@ try {
     $r = req('POST', '/api/scans', ['target' => '8.8.8.8', 'mode' => 'live', 'profile' => 'quick'], $adminJar);
     check('live scan rejects a public target', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'private networks'));
     $r = req('POST', '/api/scans', ['target' => '192.168.1.0/24', 'mode' => 'live', 'profile' => 'quick'], $adminJar);
-    check('live scan reports it needs the site agent', $r['status'] === 201 && ($r['json']['scan']['status'] ?? '') === 'failed' && str_contains($r['json']['scan']['error'] ?? '', 'site agent'));
+    check('live SNMP scan is rejected with a clear web form message', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'not available on the web form'));
+    $r = req('POST', '/api/scans', ['target' => '192.168.1.0/24', 'mode' => 'live', 'profile' => 'deep'], $adminJar);
+    check('live scan with unsupported protocols names SSH as the option', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'SSH'));
+    $r = req('POST', '/api/scans', ['target' => '192.168.1.0/24', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh']], $adminJar);
+    check('live SSH scan needs an SSH credential profile', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'SSH credential'));
     $r = req('GET', '/api/findings', null, $adminJar);
     check('findings list includes the demo finding', $r['status'] === 200 && ($r['json']['summary']['open'] ?? 0) === 1 && count($r['json']['items'] ?? []) === 1 && ($r['json']['items'][0]['assetHostname'] ?? '') !== '');
     $findingId = $r['json']['items'][0]['id'] ?? '';
@@ -363,8 +420,58 @@ try {
     check('credential test explains it runs on the Node app', $r['status'] === 200 && ($r['json']['ok'] ?? true) === false);
     $r = req('DELETE', '/api/credentials/' . $credId, null, $adminJar);
     check('delete credential', $r['status'] === 200);
+
+    if ($sshPort > 0) {
+        $r = req('POST', '/api/credentials', ['name' => 'Smoke SSH', 'kind' => 'ssh_password', 'hostHint' => '127.0.0.1', 'username' => 'inventory', 'fields' => ['port' => (string) $sshPort], 'secret' => ['password' => 'smoke-pass']], $adminJar);
+        check('create SSH password credential', $r['status'] === 201 && ($r['json']['credential']['protocol'] ?? '') === 'ssh' && !str_contains($r['body'], 'smoke-pass'), 'body ' . $r['body']);
+        $sshCredId = $r['json']['credential']['id'] ?? '';
+        $r = req('POST', '/api/credentials/' . $sshCredId . '/test', [], $adminJar);
+        check('SSH credential test connects to the mock host', $r['status'] === 200 && ($r['json']['ok'] ?? false) === true && str_contains($r['json']['message'] ?? '', 'SSH handshake succeeded'), 'body ' . $r['body']);
+        $r = req('POST', '/api/credentials', ['name' => 'Bad SSH', 'kind' => 'ssh_password', 'hostHint' => '127.0.0.1', 'username' => 'inventory', 'fields' => ['port' => (string) $sshPort], 'secret' => ['password' => 'wrong-pass']], $adminJar);
+        $badCredId = $r['json']['credential']['id'] ?? '';
+        $r = req('POST', '/api/credentials/' . $badCredId . '/test', [], $adminJar);
+        check('SSH credential test fails with a wrong password', $r['status'] === 200 && ($r['json']['ok'] ?? true) === false && str_contains(strtolower($r['json']['message'] ?? ''), 'authentication failed'), 'body ' . $r['body']);
+        req('DELETE', '/api/credentials/' . $badCredId, null, $adminJar);
+        $r = req('POST', '/api/scans', ['target' => '10.0.0.0/8', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
+        check('live SSH scan rejects a target with more than 1024 addresses', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', '1024'), 'body ' . $r['body']);
+        $r = req('POST', '/api/scans', ['target' => '127.0.0.1', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
+        check('live SSH scan starts on the PHP worker', $r['status'] === 201 && in_array($r['json']['scan']['status'] ?? '', ['queued', 'running', 'completed'], true), 'status ' . $r['status'] . ' ' . $r['body']);
+        $liveScanId = $r['json']['scan']['id'] ?? '';
+        $scan = [];
+        $deadline = microtime(true) + 30;
+        while (microtime(true) < $deadline) {
+            $r = req('GET', '/api/scans/' . $liveScanId, null, $adminJar);
+            $scan = $r['json'] ?? [];
+            if (in_array($scan['status'] ?? '', ['completed', 'failed'], true)) {
+                break;
+            }
+            usleep(300000);
+        }
+        $logText = implode("\n", array_map(fn ($l) => $l['message'] ?? '', $scan['logs'] ?? []));
+        check('live SSH scan collects facts from the mock host', ($scan['status'] ?? '') === 'completed' && ($scan['discovered'] ?? 0) === 1 && str_contains($logText, 'lt-smoke-01'), 'scan ' . json_encode(['status' => $scan['status'] ?? null, 'error' => $scan['error'] ?? null, 'logs' => $logText]));
+        $r = req('GET', '/api/assets?search=lt-smoke-01', null, $adminJar);
+        $sshAsset = $r['json']['items'][0] ?? [];
+        check('SSH scan adds the host as a workstation asset', $r['status'] === 200 && ($sshAsset['hostname'] ?? '') === 'lt-smoke-01' && ($sshAsset['manufacturer'] ?? '') === 'Dell' && ($sshAsset['model'] ?? '') === 'OptiPlex 7080' && ($sshAsset['os'] ?? '') === 'Ubuntu' && ($sshAsset['osVersion'] ?? '') === '24.04.1 LTS' && ($sshAsset['type'] ?? '') === 'workstation' && in_array('ssh', $sshAsset['sources'] ?? [], true), 'asset ' . json_encode($sshAsset));
+        $r = req('POST', '/api/scans', ['target' => '127.0.0.1', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh'], 'credentialIds' => [$sshCredId]], $adminJar);
+        $secondScanId = $r['json']['scan']['id'] ?? '';
+        $scan2 = [];
+        $deadline = microtime(true) + 30;
+        while (microtime(true) < $deadline) {
+            $r = req('GET', '/api/scans/' . $secondScanId, null, $adminJar);
+            $scan2 = $r['json'] ?? [];
+            if (in_array($scan2['status'] ?? '', ['completed', 'failed'], true)) {
+                break;
+            }
+            usleep(300000);
+        }
+        check('second SSH scan updates the same asset', ($scan2['status'] ?? '') === 'completed' && ($scan2['discovered'] ?? -1) === 0 && ($scan2['updated'] ?? 0) === 1, 'scan ' . json_encode(['status' => $scan2['status'] ?? null, 'error' => $scan2['error'] ?? null]));
+        $r = req('GET', '/api/assets?search=lt-smoke-01', null, $adminJar);
+        check('SSH scan does not duplicate the asset', ($r['json']['total'] ?? 0) === 1);
+        $r = req('DELETE', '/api/credentials/' . $sshCredId, null, $adminJar);
+        check('delete SSH credential', $r['status'] === 200);
+    }
     $r = req('POST', '/api/cloud', ['provider' => 'aws', 'name' => 'Prod AWS', 'fields' => ['accessKeyId' => 'AKIA123456', 'secretAccessKey' => 'secret']], $adminJar);
-    check('create cloud account', $r['status'] === 201 && ($r['json']['account']['provider'] ?? '') === 'aws' && !str_contains($r['body'], 'secret'));
+    check('create cloud account is saved but not connected', $r['status'] === 201 && ($r['json']['account']['provider'] ?? '') === 'aws' && ($r['json']['account']['status'] ?? '') === 'saved' && !str_contains($r['body'], 'secret'));
     $cloudId = $r['json']['account']['id'] ?? '';
     $r = req('POST', '/api/cloud/' . $cloudId . '/sync', [], $adminJar);
     check('cloud sync explains it is not available', $r['status'] === 501 && str_contains($r['json']['error'] ?? '', 'not available'));
@@ -517,7 +624,19 @@ try {
     $r = req('POST', '/api/assets/' . $assetId . '/check-status', [], $adminJar);
     check('asset check-status explains the site agent runs checks', $r['status'] === 200 && ($r['json']['checked'] ?? true) === false && ($r['json']['asset']['id'] ?? '') === $assetId && str_contains($r['json']['error'] ?? '', 'site agent'));
     $r = req('GET', '/api/assets/' . $assetId . '/device-image', null, $adminJar);
-    check('device image returns null image', $r['status'] === 200 && array_key_exists('image', $r['json'] ?? []) && $r['json']['image'] === null);
+    check('device image returns the matching product photo', $r['status'] === 200 && ($r['json']['image']['url'] ?? '') === 'https://images.example.com/dell-poweredge-r650.jpg' && str_contains($r['json']['image']['title'] ?? '', 'PowerEdge R650') && ($r['json']['image']['license'] ?? '') === 'cc-by-sa' && ($r['json']['image']['author'] ?? '') === 'Test User' && ($r['json']['image']['sourceUrl'] ?? '') === 'https://commons.example.com/wiki/Dell_PowerEdge_R650', 'body ' . $r['body']);
+    $r = req('GET', '/api/assets/' . $assetId . '/device-image', null, $adminJar);
+    check('device image is served from cache on the next call', ($r['json']['image']['url'] ?? '') === 'https://images.example.com/dell-poweredge-r650.jpg');
+    $r = req('POST', '/api/assets', ['hostname' => 'img-none-01', 'type' => 'server', 'manufacturer' => 'Dell'], $adminJar);
+    $noModelId = $r['json']['asset']['id'] ?? '';
+    $r = req('GET', '/api/assets/' . $noModelId . '/device-image', null, $adminJar);
+    check('device image returns null without a model', $r['status'] === 200 && array_key_exists('image', $r['json'] ?? []) && $r['json']['image'] === null);
+    $r = req('POST', '/api/assets', ['hostname' => 'img-miss-01', 'type' => 'server', 'manufacturer' => 'Acme', 'model' => 'NoSuchModel 9999'], $adminJar);
+    $missId = $r['json']['asset']['id'] ?? '';
+    $r = req('GET', '/api/assets/' . $missId . '/device-image', null, $adminJar);
+    check('device image rejects unrelated search results', $r['status'] === 200 && array_key_exists('image', $r['json'] ?? []) && $r['json']['image'] === null, 'body ' . $r['body']);
+    req('DELETE', '/api/assets/' . $noModelId, null, $adminJar);
+    req('DELETE', '/api/assets/' . $missId, null, $adminJar);
     $r = req('GET', '/api/shared-contacts/contacts', null, $adminJar);
     check('Shared Contacts explains it is not available', $r['status'] === 503);
     $r = req('PATCH', '/api/assets/' . $assetId, ['notes' => 'Updated notes'], $adminJar);

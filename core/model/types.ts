@@ -359,7 +359,7 @@ export interface CloudAccount {
   accountId: string;
   regions: string[];
   summary: string;
-  status: 'connected' | 'error' | 'syncing';
+  status: 'connected' | 'error' | 'syncing' | 'saved';
   assetCount: number;
   lastSync: string | null;
   lastError: string | null;

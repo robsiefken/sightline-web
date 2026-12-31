@@ -251,16 +251,42 @@ function handle_scan_create(): void
         $scan = create_demo_scan($name, $target, $profile, $protocols, $credentialIds);
         json_out(['scan' => $scan], 201);
     }
+    // Live scans: the PHP site can run SSH scans with its background worker.
+    $supported = php_live_scan_protocols();
+    if (!$supported) {
+        throw new HttpError(400, 'Live scans are not available on this server. Use Demo lab mode to preview assets, or run live scans in the Node app or portable app.');
+    }
+    $unsupported = array_values(array_diff($protocols, $supported));
+    if ($unsupported) {
+        throw new HttpError(400, 'Live ' . strtoupper(implode('/', $unsupported)) . ' scans are not available on the web form. Use ' . strtoupper(implode(', ', $supported)) . ' here, or run this scan in the Node app or portable app.');
+    }
+    // Check the target can be expanded before the scan is created (max 1024 addresses).
+    expand_scan_target($target);
+    $credential = null;
+    foreach ($credentialIds as $cid) {
+        $candidate = db_one('SELECT * FROM credentials WHERE id = ? AND protocol = ?', [$cid, 'ssh']);
+        if ($candidate) {
+            $credential = $candidate;
+            break;
+        }
+    }
+    if (!$credential) {
+        throw new HttpError(400, 'Select an SSH credential profile for a live SSH scan.');
+    }
+    $port = ssh_config_from_credential($credential)['port'];
     $now = now_iso();
-    $message = 'Live scans run from the site agent on the site network. Add the site agent and run a status or LLDP report.';
+    $message = "SSH scan queued for $target. The server worker will check TCP port $port and collect facts over SSH.";
     $scanId = insert_scan([
         'name' => $name, 'target' => $target, 'profile' => $profile, 'mode' => 'live',
-        'protocols' => $protocols, 'credentialIds' => $credentialIds, 'status' => 'failed', 'progress' => 0,
-        'phase' => 'Failed', 'discovered' => 0, 'updated' => 0, 'failed' => 0,
-        'started_at' => $now, 'completed_at' => $now, 'duration_ms' => 0,
-        'logs' => [['t' => $now, 'message' => $message, 'level' => 'error']], 'error' => $message,
+        'protocols' => ['ssh'], 'credentialIds' => [(string) $credential['id']], 'status' => 'queued', 'progress' => 0,
+        'phase' => 'Queued', 'discovered' => 0, 'updated' => 0, 'failed' => 0,
+        'started_at' => null, 'completed_at' => null, 'duration_ms' => null,
+        'logs' => [['t' => $now, 'message' => $message, 'level' => 'info']], 'error' => null,
     ]);
-    add_activity('scan', "Scan started: $name", "$target · " . implode(', ', array_map('strtoupper', $protocols)) . ' · ' . (profile_labels()[$profile] ?? $profile));
+    add_activity('scan', "Scan started: $name", "$target · SSH · " . (profile_labels()[$profile] ?? $profile));
+    if (!launch_scan_worker($scanId)) {
+        scan_fail($scanId, 'The server could not start the background scan worker. Check that the PHP CLI binary can run scripts/scan-worker.php.');
+    }
     json_out(['scan' => get_scan($scanId)], 201);
 }
 
@@ -410,7 +436,17 @@ function handle_credential_test(string $id): void
     if (!$row) {
         throw new HttpError(404, 'Credential profile not found.');
     }
-    json_out(['ok' => false, 'message' => 'Credential tests run from the Node app or portable app.']);
+    if (in_array($row['kind'], ['ssh_password', 'ssh_key'], true)) {
+        $host = trim((string) ($row['host_hint'] ?? ''));
+        if ($host === '') {
+            $result = ['ok' => false, 'message' => 'Add a host name or IP address to this SSH profile so the test knows where to connect.'];
+        } else {
+            $result = ssh_test_connection($host, ssh_config_from_credential($row));
+        }
+        q('UPDATE credentials SET last_test_status = ?, last_test_message = ? WHERE id = ?', [$result['ok'] ? 'ok' : 'failed', mb_substr($result['message'], 0, 500), $id]);
+        json_out($result);
+    }
+    json_out(['ok' => false, 'message' => 'SNMP and WMI credential tests run from the Node app or portable app. SSH profiles can be tested here.']);
 }
 
 // ── Cloud accounts ──────────────────────────────────────────────────────────
@@ -507,9 +543,9 @@ function handle_cloud_create(): void
     $id = new_id('cloud');
     q(
         'INSERT INTO cloud_accounts (id, provider, name, account_id, regions, summary, meta, credential_encrypted, status, asset_count, is_demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)',
-        [$id, $provider, $name, $accountId, json_enc($regions), $summary, json_enc($meta), encrypt_secret(json_enc($secret)), 'connected', now_iso()]
+        [$id, $provider, $name, $accountId, json_enc($regions), $summary, json_enc($meta), encrypt_secret(json_enc($secret)), 'saved', now_iso()]
     );
-    add_activity('cloud', 'Cloud account connected', "$name · " . strtoupper($provider) . ($regions ? ' · regions: ' . implode(', ', $regions) : ''));
+    add_activity('cloud', 'Cloud account saved', "$name · " . strtoupper($provider) . ($regions ? ' · regions: ' . implode(', ', $regions) : ''));
     json_out(['account' => cloud_from_row(db_one('SELECT * FROM cloud_accounts WHERE id = ?', [$id]))], 201);
 }
 

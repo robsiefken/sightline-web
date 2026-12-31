@@ -62,6 +62,31 @@ if (str_starts_with($path, '/rdap/domain/example.com')) {
     ]);
     exit;
 }
+if ($path === '/openverse') {
+    // Mock device image search: one unrelated photo and one exact model match.
+    header('Content-Type: application/json');
+    echo json_encode([
+        'results' => [
+            ['title' => 'Generic office photo', 'url' => 'https://images.example.com/office.jpg', 'width' => 800, 'height' => 600],
+            [
+                'title' => 'Dell PowerEdge R650 front view',
+                'url' => 'https://images.example.com/dell-poweredge-r650.jpg',
+                'foreign_landing_url' => 'https://commons.example.com/wiki/Dell_PowerEdge_R650',
+                'creator' => 'Test User',
+                'license' => 'cc-by-sa',
+                'license_version' => '4.0',
+                'width' => 640,
+                'height' => 480,
+            ],
+        ],
+    ]);
+    exit;
+}
+if ($path === '/commons') {
+    header('Content-Type: application/json');
+    echo json_encode(['query' => ['pages' => []]]);
+    exit;
+}
 http_response_code(404);
 header('Content-Type: application/json');
 echo '{"error":"mock route not found"}';

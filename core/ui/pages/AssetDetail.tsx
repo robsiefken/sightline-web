@@ -8,7 +8,7 @@ import {
   ASSET_TYPE_LABELS, apiGet, apiPatch, apiPost, assetWebUrl, formatDate, formatDateTime, formatDuration, formatUptime, newTag, pluralize, statusLabel, timeAgo,
   type AssetDetailResponse,
 } from '../lib/api';
-import { useAppActions } from '../lib/app-context';
+import { useAppActions, useCapabilities } from '../lib/app-context';
 import { rescanTargetForAsset } from '../lib/rescan-target';
 import { scrollModalToTop } from '../lib/modal-scroll';
 import { rescanScanDefaults } from '../lib/scan-modal-defaults';
@@ -310,6 +310,7 @@ function macLookupKey(value: string | null): string {
 export function AssetDetail() {
   const { id } = useParams<{ id: string }>();
   const { openScan, toast, bumpRefresh, refreshTick, can } = useAppActions();
+  const capabilities = useCapabilities();
   const [data, setData] = useState<AssetDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -386,13 +387,13 @@ export function AssetDetail() {
   useEffect(() => {
     setDeviceImage(null);
     setDeviceImageFailed(false);
-    if (!id || !assetManufacturer || !assetModel) return;
+    if (!capabilities.deviceImages || !id || !assetManufacturer || !assetModel) return;
     let active = true;
     apiGet<{ image: DeviceImage | null }>(`/api/assets/${id}/device-image`)
       .then((res) => { if (active) setDeviceImage(res.image); })
       .catch(() => { if (active) setDeviceImage(null); });
     return () => { active = false; };
-  }, [id, assetManufacturer, assetModel, refreshTick]);
+  }, [capabilities.deviceImages, id, assetManufacturer, assetModel, refreshTick]);
 
   useEffect(() => {
     let active = true;
@@ -578,7 +579,7 @@ export function AssetDetail() {
   };
   const canEditAll = can('inventory.manage') && can('users.manage');
   const canViewPowerProfiles = can('integrations.view') || can('integrations.manage') || can('discovery.run');
-  const showPowerActions = isWindowsAsset && !asset.isDemo && can('inventory.manage');
+  const showPowerActions = isWindowsAsset && !asset.isDemo && can('inventory.manage') && capabilities.windowsActions.power;
   const showDeviceImage = !!deviceImage && !deviceImageFailed;
   const deviceImageAlt = [asset.manufacturer, asset.model].filter(Boolean).join(' ');
   const deviceImageLicense = deviceImage ? formatImageLicense(deviceImage) : null;
@@ -693,7 +694,7 @@ export function AssetDetail() {
               <Radar size={16} /> Scan this asset
             </button>
           )}
-          {asset.cloudProvider && can('integrations.manage') && (
+          {asset.cloudProvider && can('integrations.manage') && capabilities.cloudSync && (
             <Link to="/integrations" className="btn btn--lime"><RefreshCw size={15} /> Sync cloud account</Link>
           )}
           {canEditAll && (

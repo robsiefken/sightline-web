@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { FlaskConical, KeyRound, Monitor, Network, Radar, Share2, ShieldCheck, Terminal } from 'lucide-react';
 import type { Scan } from '../../model/types';
 import { apiGet, apiPost, hostCountHint, isPrivateTarget, scanTargetHint, type CredentialsResponse } from '../lib/api';
-import type { ScanPrefill } from '../lib/app-context';
+import { useCapabilities, type ScanPrefill } from '../lib/app-context';
 import { scrollModalToTop } from '../lib/modal-scroll';
 import { DEFAULT_SCAN_PROTOCOLS, initialScanProfile, lastUsedWmiCredentialId, mergeCredentialSelection, normalizeCollectorProtocols, profileAfterProtocolToggle, toggleCollectorProtocol } from '../lib/scan-modal-defaults';
 import { Field, InlineNotice, Modal, Spinner, cx } from './ui';
@@ -35,16 +35,20 @@ const PROTOCOL_HELP: Record<CollectorProtocol, { label: string; none: string }> 
 };
 
 export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean; prefill?: ScanPrefill; onClose: () => void; onCreated: (scan: Scan) => void }) {
+  const capabilities = useCapabilities();
+  const liveProtocols = capabilities.scans.protocols;
+  const liveAvailable = capabilities.scans.live && liveProtocols.length > 0;
   const prefillProtocols = normalizeCollectorProtocols(prefill?.protocols);
   const initialProfile = initialScanProfile(prefill?.profile, SCAN_PROFILES.map((p) => p.key));
   const requestedProfileProtocols = SCAN_PROFILES.find((p) => p.key === initialProfile)?.protocols ?? DEFAULT_SCAN_PROTOCOLS;
   const hasPrefillProtocols = prefillProtocols.length > 0;
   const initialProtocols = hasPrefillProtocols ? prefillProtocols : requestedProfileProtocols;
+  const initialMode = prefill?.mode ?? 'live';
   const [name, setName] = useState(prefill?.name ?? '');
-  const [mode, setMode] = useState<'live' | 'demo'>(prefill?.mode ?? 'live');
+  const [mode, setMode] = useState<'live' | 'demo'>(initialMode);
   const [target, setTarget] = useState(prefill?.target ?? '');
   const [profile, setProfile] = useState(initialProfile);
-  const [protocols, setProtocols] = useState<CollectorProtocol[]>(initialProtocols);
+  const [protocols, setProtocols] = useState<CollectorProtocol[]>(() => (initialMode === 'live' ? initialProtocols.filter((p) => liveProtocols.includes(p)) : initialProtocols));
   const [credentials, setCredentials] = useState<CredentialsResponse['items']>([]);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -83,13 +87,24 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
   const activeProfile = SCAN_PROFILES.find((p) => p.key === profile) ?? SCAN_PROFILES[1];
   const credentialProtocols = Array.from(new Set(protocols.map((p) => (p === 'lldp' ? 'snmp' : p) as CollectorProtocol)));
 
+  function changeMode(next: 'live' | 'demo') {
+    setMode(next);
+    setError(null);
+    if (next === 'live') setProtocols((prev) => prev.filter((p) => liveProtocols.includes(p)));
+  }
+
+  function protocolAllowed(key: CollectorProtocol): boolean {
+    return mode !== 'live' || liveProtocols.includes(key);
+  }
+
   function pickProfile(key: string) {
     setProfile(key);
     const found = SCAN_PROFILES.find((p) => p.key === key);
-    if (found && key !== 'custom') setProtocols(found.protocols);
+    if (found && key !== 'custom') setProtocols(mode === 'live' ? found.protocols.filter((p) => liveProtocols.includes(p)) : found.protocols);
   }
 
   function toggleProtocol(key: CollectorProtocol) {
+    if (!protocolAllowed(key)) return;
     let nextProtocols = toggleCollectorProtocol(protocols, key);
     // LLDP neighbor tables are read over SNMP, so keep SNMP selected with LLDP.
     if (nextProtocols.includes('lldp') && !nextProtocols.includes('snmp')) {
@@ -106,6 +121,12 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
     if (!target.trim()) { showError('Enter a target IP address, hostname, range or CIDR block.'); return; }
     if (hint.error) { showError(hint.error); return; }
     if (!protocols.length) { showError('Select at least one collection protocol.'); return; }
+    if (mode === 'live') {
+      if (!liveAvailable) { showError('Live scans are not available on this form. Switch to Demo lab, or use the Node app or portable app.'); return; }
+      const blocked = protocols.filter((p) => !liveProtocols.includes(p));
+      if (blocked.length) { showError(`${blocked.map((p) => p.toUpperCase()).join(', ')} ${blocked.length === 1 ? 'is' : 'are'} not available for live scans on this form. Use the Node app or portable app, or switch to Demo lab.`); return; }
+      if (capabilities.form === 'php' && protocols.includes('ssh') && !selected.ssh) { showError('Select an SSH credential profile for a live SSH scan.'); return; }
+    }
     if (mode === 'live' && !hint.hostname && !isPrivateTarget(target)) {
       showError('Live scans only target private networks (10/8, 172.16/12, 192.168/16, loopback or link-local). Switch to Demo lab to simulate another address.');
       return;
@@ -141,7 +162,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
       <form ref={formRef} onSubmit={submit} className="scan-form">
         {error && <InlineNotice tone="error">{error}</InlineNotice>}
         <div className="mode-switch" role="radiogroup" aria-label="Discovery mode">
-          <button type="button" role="radio" aria-checked={mode === 'live'} className={cx('mode-option', mode === 'live' && 'mode-option--active')} onClick={() => setMode('live')}>
+          <button type="button" role="radio" aria-checked={mode === 'live'} className={cx('mode-option', mode === 'live' && 'mode-option--active')} onClick={() => changeMode('live')}>
             <span className="mode-option__icon"><Radar size={18} /></span>
             <span>
               <strong>Live network</strong>
@@ -149,7 +170,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
             </span>
             <span className="mode-option__check" aria-hidden="true" />
           </button>
-          <button type="button" role="radio" aria-checked={mode === 'demo'} className={cx('mode-option', mode === 'demo' && 'mode-option--active')} onClick={() => setMode('demo')}>
+          <button type="button" role="radio" aria-checked={mode === 'demo'} className={cx('mode-option', mode === 'demo' && 'mode-option--active')} onClick={() => changeMode('demo')}>
             <span className="mode-option__icon"><FlaskConical size={18} /></span>
             <span>
               <strong>Demo lab</strong>
@@ -162,6 +183,14 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
         {mode === 'demo' ? (
           <InlineNotice tone="warn" icon={<FlaskConical size={16} />}>
             Demo lab is for exploring Sightline. Results are synthetic and tagged <code>demo-lab</code>. No credentials are used and nothing is sent to the target.
+          </InlineNotice>
+        ) : !liveAvailable ? (
+          <InlineNotice tone="warn" icon={<ShieldCheck size={16} />}>
+            Live scans are not available on this form. Switch to Demo lab to preview with sample assets, or use the Node app or portable app for live scans.
+          </InlineNotice>
+        ) : capabilities.form === 'php' ? (
+          <InlineNotice tone="neutral" icon={<ShieldCheck size={16} />}>
+            Live scans on the web form run SSH inventory only. SNMP, LLDP and WMI live scans run in the Node app or portable app. The server checks TCP port 22 (or the port in the SSH profile) first, then runs a read-only shell script on each host that accepts SSH.
           </InlineNotice>
         ) : (
           <InlineNotice tone="neutral" icon={<ShieldCheck size={16} />}>
@@ -208,10 +237,20 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
           <div className="protocol-grid">
             {PROTOCOL_META.map(({ key, label, desc, icon: Icon }) => {
               const active = protocols.includes(key);
+              const available = mode !== 'live' || liveProtocols.includes(key);
               return (
-                <button type="button" key={key} className={cx('protocol-toggle', active && 'protocol-toggle--active')} onClick={() => toggleProtocol(key)} aria-pressed={active}>
+                <button
+                  type="button"
+                  key={key}
+                  className={cx('protocol-toggle', active && 'protocol-toggle--active')}
+                  onClick={() => toggleProtocol(key)}
+                  aria-pressed={active}
+                  disabled={!available}
+                  title={available ? undefined : 'Not available for live scans on this form. Use the Node app or portable app.'}
+                  style={available ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}
+                >
                   <span className="protocol-toggle__icon"><Icon size={17} /></span>
-                  <span className="protocol-toggle__text"><strong>{label}</strong><small>{desc}</small></span>
+                  <span className="protocol-toggle__text"><strong>{label}</strong><small>{available ? desc : 'Not available for live scans on this form'}</small></span>
                   <span className="protocol-toggle__check" aria-hidden="true">{active && <span />}</span>
                 </button>
               );
@@ -245,7 +284,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
 
         <div className="scan-form__actions">
           <button type="button" className="btn btn--ghost" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn--primary" disabled={submitting}>
+          <button type="submit" className="btn btn--primary" disabled={submitting || (mode === 'live' && (!liveAvailable || protocols.some((p) => !liveProtocols.includes(p))))}>
             {submitting ? <><Spinner size={15} /> Starting…</> : mode === 'demo' ? <><FlaskConical size={15} /> Run demo scan</> : <><Radar size={15} /> Start live scan</>}
           </button>
         </div>

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { AuthUser, Permission, Theme } from '../../model/auth';
+import { FULL_CAPABILITIES, type AppCapabilities } from '../../model/capabilities';
 
 export type ToastKind = 'success' | 'error' | 'info';
 
@@ -24,6 +25,13 @@ interface AppActions {
 }
 
 export const AppActionsContext = createContext<AppActions | null>(null);
+
+// Features this form can run. Defaults to the full set so tests and the Node app keep all controls.
+export const CapabilitiesContext = createContext<AppCapabilities>(FULL_CAPABILITIES);
+
+export function useCapabilities(): AppCapabilities {
+  return useContext(CapabilitiesContext);
+}
 
 export function useAppActions(): AppActions {
   const value = useContext(AppActionsContext);

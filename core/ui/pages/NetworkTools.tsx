@@ -6,7 +6,7 @@ import { apiGet, apiPost, formatDateTime, pluralize } from '../lib/api';
 import { isValidHostTarget } from '../../model/network';
 import { Field, InlineNotice, Modal, Spinner, cx } from '../components/ui';
 import { TerminalShellModal, type TerminalShellKind } from '../components/TerminalShellModal';
-import { useAppActions } from '../lib/app-context';
+import { useAppActions, useCapabilities } from '../lib/app-context';
 
 interface DnsResult {
   ok: boolean;
@@ -279,6 +279,10 @@ function TracerouteMap({
 
 export function NetworkTools() {
   const { can } = useAppActions();
+  const capabilities = useCapabilities();
+  const sshTerminalAvailable = capabilities.terminals.ssh;
+  const telnetTerminalAvailable = capabilities.terminals.telnet;
+  const terminalAvailable = sshTerminalAvailable || telnetTerminalAvailable;
   const [activeTool, setActiveTool] = useState<ToolId | null>(null);
   const [shellOpen, setShellOpen] = useState<TerminalShellKind | null>(null);
   const [shellHost, setShellHost] = useState('');
@@ -455,22 +459,27 @@ export function NetworkTools() {
         <div>
           <div className="eyebrow">Network Tools <span className="eyebrow__sep">/</span> Diagnostics</div>
           <h1>Network Tools</h1>
-          <p className="page-sub">Run quick checks on host names, URLs, domain records, TCP ports and network paths from the Sightline server, and open SSH or Telnet terminals to hosts.</p>
+          <p className="page-sub">
+            {terminalAvailable
+              ? 'Run quick checks on host names, URLs, domain records, TCP ports and network paths from the Sightline server, and open SSH or Telnet terminals to hosts.'
+              : 'Run quick checks on host names, URLs, domain records, TCP ports and network paths from the Sightline server.'}
+          </p>
         </div>
-        {can('inventory.manage') && (
+        {can('inventory.manage') && (sshTerminalAvailable || telnetTerminalAvailable) && (
           <div className="page-head__actions">
-            <button type="button" className="btn btn--primary" onClick={() => openShellDialog('ssh')}><Terminal size={15} /> SSH terminal</button>
-            <button type="button" className="btn btn--secondary" onClick={() => openShellDialog('telnet')}><Terminal size={15} /> Telnet terminal</button>
+            {sshTerminalAvailable && <button type="button" className="btn btn--primary" onClick={() => openShellDialog('ssh')}><Terminal size={15} /> SSH terminal</button>}
+            {telnetTerminalAvailable && <button type="button" className="btn btn--secondary" onClick={() => openShellDialog('telnet')}><Terminal size={15} /> Telnet terminal</button>}
           </div>
         )}
       </div>
 
       <InlineNotice tone="neutral" icon={<Network size={16} />}>
         These checks run from the Sightline server, not from your browser. They can reach only the hosts and ports that the Sightline server can reach. WHOIS and hop location lookups use public internet services.
+        {!terminalAvailable && ' SSH and Telnet terminals are not available on this form. Use the Node app or portable app for terminal sessions.'}
       </InlineNotice>
 
       <div className="tool-picker" role="group" aria-label="Network tools">
-        {TOOLS.map((tool) => {
+        {TOOLS.filter((tool) => tool.id !== 'contacts' || capabilities.sharedContacts).map((tool) => {
           const Icon = tool.icon;
           const active = activeTool === tool.id;
           return (
@@ -888,7 +897,7 @@ export function NetworkTools() {
         </section>
         )}
 
-        {activeTool === 'contacts' && (
+        {activeTool === 'contacts' && capabilities.sharedContacts && (
           <section className="card tool-card tool-card--contacts">
             <div className="card__head">
               <div>

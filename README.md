@@ -96,10 +96,11 @@ The same shared UI and API contract as the Node app:
 - **Login and users:** first-run administrator setup, email login, HTTP-only session cookie (7 days), logout, change own password (signs out other sessions), theme. Users & roles with the same permission checks as the Node app (Administrator, Technician, Viewer plus custom roles). The server checks every permission on every API request.
 - **Inventory:** assets list with search, filters, sort and paging; manual add; full asset detail with findings and activity; admin-only system fields; bulk site move; pending scan changes (accept or dismiss); CSV and JSON export; categories, device types, sites, people, departments and manufacturers.
 - **Findings and reports:** findings list, summary, resolve/reopen; the Overview/Reports page (stats, distributions, recent assets/scans/activity, attention list, protocol health).
-- **Discovery:** scans page with a working **Demo lab** mode (synthetic demo assets and one finding; no packets are sent). Live scans are recorded as failed with a clear message: live discovery runs from the site agent on the site network. Schedules can be created, paused and deleted; cron records due runs.
+- **Discovery:** scans page with a working **Demo lab** mode (synthetic demo assets and one finding; no packets are sent) and live **SSH** scans. A live SSH scan is queued and a background CLI worker (`scripts/scan-worker.php`, started by the web server) checks TCP port 22 (or the port in the SSH profile) on the target, opens an SSH session with the bundled phpseclib 3 library, runs one read-only shell probe and adds or updates the asset (manual fields stay in place). The target is limited to 1024 addresses. Live SNMP, LLDP and WMI scans run in the Node app or portable app; the UI marks those protocols as not available on the web form.
 - **Website monitors:** add, edit, pause, delete and check now; HTTP 200–399 is up; response time, 24-hour uptime, recent checks, HTTPS certificate expiry, down/recovery alerts and the alert menu.
 - **Network tools:** DNS lookup, URL status, WHOIS/RDAP, TCP port check, ping and traceroute run from the PHP server with PHP functions and `ping`/`traceroute` commands.
-- **Integrations:** credential profiles and cloud accounts are stored with secrets encrypted (AES-256-GCM with the app key) and never shown again. Credential tests, cloud sync, live SNMP/WMI/SSH probes, SSH/telnet terminals, remote power actions, Windows command runner and Shared Contacts are **not available on the PHP site**; the UI shows a clear message for each. Use the Node app or portable app for those actions.
+- **Integrations:** credential profiles and cloud accounts are stored with secrets encrypted (AES-256-GCM with the app key) and never shown again. SSH credential profiles can be tested against a host. SNMP and WMI credential tests, cloud sync, SSH/telnet terminals, remote power actions, the Windows command runner and Shared Contacts are **not available on the PHP site**; the UI hides them or marks them as available only in the Node app or portable app. The UI reads `/api/capabilities` to know what this form can run.
+- **Device images:** an asset page looks up a product photo by manufacturer and model (Brave if a key is set, then Openverse, then Wikimedia Commons), keeps only results that name the model, and caches the image in the asset row. A failed lookup is remembered for 10 minutes by default.
 - **Site agents:** site keys and agent reports (see below).
 - **Update check:** once a week and from **Settings → Check for updates** (see below).
 
@@ -178,6 +179,12 @@ Website monitors need a scheduler to run checks when the page is not open. Add a
 | | `SIGHTLINE_UPDATE_API_BASE` | `https://api.github.com` | GitHub API base URL override |
 | | `SIGHTLINE_DISABLE_UPDATE_CHECK` | (none) | Set to `1` to turn off automatic weekly checks |
 | | `SIGHTLINE_RDAP_BASE_URL` | `https://rdap.org` | RDAP (WHOIS) service base URL |
+| | `SIGHTLINE_PHP_CLI` | (auto) | PHP CLI binary that starts the background SSH scan worker. Set it when the web server runs php-fpm or another non-CLI binary, or to a wrapper script. |
+| | `SIGHTLINE_BRAVE_SEARCH_API_KEY` | (none) | Optional Brave Search API key. Device images use Brave first when it is set, then Openverse, then Wikimedia Commons. |
+| | `SIGHTLINE_DEVICE_IMAGE_SEARCH_URL` | Openverse URL | Device image search provider URL override (used by tests). |
+| | `SIGHTLINE_BRAVE_IMAGE_SEARCH_URL` | Brave URL | Brave image search URL override. |
+| | `SIGHTLINE_COMMONS_IMAGE_SEARCH_URL` | Wikimedia Commons URL | Commons image search URL override. |
+| | `SIGHTLINE_DEVICE_IMAGE_FAILURE_TTL_MS` | `600000` | How long a failed device image lookup is remembered (1 second to 1 hour). |
 
 If the database is missing or not reachable, the API returns HTTP 503 with a message that says to run `php scripts/setup.php`; the UI can still load and shows the error.
 
@@ -204,11 +211,13 @@ export SIGHTLINE_DB_HOST=127.0.0.1 SIGHTLINE_DB_PORT=3306 SIGHTLINE_DB_NAME=sigh
        SIGHTLINE_APP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 php scripts/setup.php --force
 
-# 2. Run the smoke test (about 130 checks: UI, auth, CRUD, scans, updates, agent, monitors, tools)
+# 2. Run the smoke test (about 140 checks: UI, auth, CRUD, scans, updates, agent, monitors, tools)
 php tests/smoke.php
 ```
 
-It covers: UI and SPA fallback, first-run setup, login/logout, password/theme, health, meta; sites/people/departments/manufacturers/device types/categories; users, roles, permissions and safeguards; assets CRUD, filters, bulk move, pending changes, exports; demo and live scans; findings; overview; credentials, cloud, schedules; update check (newer release, no-release 404); site keys and agent config/heartbeat/results (ping status, manual status protection, accept pending change, LLDP links, neighbor asset creation, key revocation, bad keys); website monitors and alerts; network tools; and the "not available on the PHP site" replies.
+It covers: UI and SPA fallback, first-run setup, login/logout, password/theme, health, meta, capabilities; sites/people/departments/manufacturers/device types/categories; users, roles, permissions and safeguards; assets CRUD, filters, bulk move, pending changes, exports; demo scans, live-scan rejections, findings; overview; credentials, cloud, schedules; update check (newer release, no-release 404); site keys and agent config/heartbeat/results (ping status, manual status protection, accept pending change, LLDP links, neighbor asset creation, key revocation, bad keys); website monitors and alerts; network tools; device images from a mock provider; and the "not available on the PHP site" replies.
+
+Live SSH checks use a small mock SSH server (`tests/mock-ssh-server.cjs`). The smoke test starts it when Node and the `ssh2` package are available (the workspace `node_modules` or `SIGHTLINE_SSH2_MODULE`); otherwise those checks are skipped with a note. They cover SSH credential tests (good and bad password), SSH live scan, asset creation and a second scan that updates the same asset.
 
 PHP syntax check for every file:
 
@@ -222,11 +231,15 @@ for f in web/*.php public/*.php scripts/*.php tests/*.php; do php -l "$f"; done
 core/               shared module copy (model, status, discovery, updates, ui) - do not edit here; change in robsiefken/sightline
 public/             web document root: built shared UI (index.html, assets/) and PHP front controller (index.php, router.php, .htaccess)
 web/bootstrap.php   config, PDO, helpers, auth, permissions, shared constants
+web/capabilities.php  what this form can run (/api/capabilities)
 web/auth_handlers.php  auth, account, users, roles
 web/entities.php    sites, people, departments, manufacturers, device types, categories, meta
 web/assets.php      assets, findings, CSV/JSON exports
 web/overview.php    overview/reports data, health
 web/integrations.php  scans, credentials, cloud accounts, schedules
+web/ssh_collector.php  SSH session, read-only probe and fact parsing (phpseclib 3)
+web/ssh_scan.php    live SSH scan runner, target expansion, TCP probe, asset merge
+web/device_image.php  device image lookup and cache
 web/monitors.php    website monitors, checks, alerts
 web/tools.php       DNS, URL, WHOIS/RDAP, port, ping, traceroute
 web/updates.php     weekly update check
@@ -234,20 +247,29 @@ web/agents.php      site agent endpoints and site key management
 web/schema.sql      MySQL schema (data model matching core/model/types.ts)
 scripts/setup.php   database setup script
 scripts/cron.php    scheduled monitor checks, update check, due schedules
+scripts/scan-worker.php  background worker for live SSH scans
 scripts/sync-core.mjs  copy core/ (+ built UI) from a sibling sightline checkout
+vendor/phpseclib/   bundled phpseclib 3 library (MIT) for SSH scans
+logs/scan-worker.log  worker errors (created on first use, gitignored)
 tests/smoke.php     end-to-end smoke test (starts its own servers)
-tests/mock-router.php  mock GitHub/RDAP/website server for the smoke test
+tests/mock-router.php  mock GitHub/RDAP/website/device image server for the smoke test
+tests/mock-ssh-server.cjs  optional mock SSH server for live SSH scan checks
 config/config.php   created by setup (gitignored)
 ```
 
 ## Known limits of the PHP form
 
-These features stay on the Node.js app / portable app or the site agent:
+These features stay on the Node.js app / portable app or the site agent. The shared UI reads `/api/capabilities` and hides or marks them, so the PHP site does not show buttons that always fail.
 
-- Live SNMP, WMI and SSH discovery scans run from the Node/portable app. On the PHP site live scans fail with a clear message; **Demo lab** scans work.
-- Website ping/LLDP status checks use the **site agent** (the PHP server cannot reach a site LAN). The **Check status** button on an asset page says this.
-- SSH and Telnet terminals, remote Windows power actions, the Windows command runner, cloud sync, credential connection tests, printer-health collection (Printer MIB reads) and the Google Workspace Shared Contacts manager are not available on the PHP site.
-- Remote device images are not looked up (the endpoint returns `{image: null}`).
+- **Live scans:** the PHP site runs live **SSH** scans only. Live SNMP, LLDP and WMI scans (and WMI/Windows actions) need the Node app or portable app. The scan dialog disables those protocols for live scans and says why; the API rejects them with a 400 message. **Demo lab** scans work with every protocol.
+- **SSH scan worker:** the web server must be able to start a PHP CLI process (`exec`, `proc_open` or `popen`) and run `scripts/scan-worker.php`. If not, `/api/capabilities` reports that live scans are not available and the UI says so. Worker errors go to `logs/scan-worker.log`.
+- **Credential tests:** SSH profiles can be tested on the PHP site. The Test button for SNMP and WMI profiles is replaced by a "Test in Node app" tag.
+- **Scheduled discovery:** the schedules section is replaced by a note; schedules run in the Node app or portable app. The API still stores schedules for compatibility.
+- **Cloud sync:** cloud accounts can be listed and removed, but Connect and Sync now are hidden and account status shows "Saved only". Cloud sync runs in the Node app or portable app.
+- **Terminals and Windows actions:** SSH/Telnet terminals, remote Windows power actions and the Windows command runner are hidden, with a note on Network Tools. Asset pages already hide their buttons through the API flags.
+- **Shared Contacts:** the nav is hidden and the route shows a note that it is not available on the web form.
+- **Website ping/LLDP status checks** use the **site agent** (the PHP server cannot reach a site LAN). The **Check status** button on an asset page says this.
+- Printer-health collection (Printer MIB reads) is not available on the PHP site.
 
 ## License
 

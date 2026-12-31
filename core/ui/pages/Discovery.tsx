@@ -9,7 +9,7 @@ import {
   apiDelete, apiGet, apiPatch, apiPost, formatDateTime, formatDuration, formatTime, hostCountHint, isPrivateTarget, pluralize, scheduleTargetHint,
   timeAgo, type CredentialsResponse, type ScansResponse, type SchedulesResponse,
 } from '../lib/api';
-import { useAppActions } from '../lib/app-context';
+import { useAppActions, useCapabilities } from '../lib/app-context';
 import { scrollModalToTop } from '../lib/modal-scroll';
 import { SCAN_PROFILES } from '../components/ScanModal';
 import {
@@ -38,7 +38,11 @@ function protocolChip(p: string) {
 
 export function Discovery() {
   const { openScan, toast, bumpRefresh, refreshTick, can } = useAppActions();
+  const capabilities = useCapabilities();
   const canRun = can('discovery.run');
+  const livePlaybooks = capabilities.scans.live && capabilities.scans.protocols.length > 0
+    ? QUICK_PLAYBOOKS.filter((p) => (SCAN_PROFILES.find((prof) => prof.key === p.profile)?.protocols ?? []).some((proto) => capabilities.scans.protocols.includes(proto)))
+    : [];
   const canSeeCredentials = canRun || can('integrations.view') || can('integrations.manage');
   const [searchParams, setSearchParams] = useSearchParams();
   const scanParam = searchParams.get('scan');
@@ -284,7 +288,7 @@ export function Discovery() {
           {canRun ? (
             <>
               <div className="playbook-list">
-                {QUICK_PLAYBOOKS.map((p) => (
+                {livePlaybooks.map((p) => (
                   <button type="button" key={p.profile} className="playbook" onClick={() => openScan({ profile: p.profile, target: p.target, mode: 'live' })}>
                     <span className={cx('playbook__icon', `playbook__icon--${p.icon}`)}>
                       {p.icon === 'win' ? <ScanSearch size={18} /> : p.icon === 'deep' ? <Radar size={18} /> : p.icon === 'lldp' ? <Share2 size={18} /> : <FlaskConical size={18} />}
@@ -299,7 +303,12 @@ export function Discovery() {
                 ))}
               </div>
               <div className="quick-card__foot">
-                <div className="quick-card__note"><Info size={14} /> Live playbooks send read-only probes. Windows scans use a temporary scanner service that removes itself.</div>
+                {capabilities.form === 'php' ? (
+                  <div className="quick-card__note"><Info size={14} /> This web form can run live SSH scans only. Use the Node app or portable app for SNMP, WMI and LLDP live scans.</div>
+                ) : (
+                  <div className="quick-card__note"><Info size={14} /> Live playbooks send read-only probes. Windows scans use a temporary scanner service that removes itself.</div>
+                )}
+                {livePlaybooks.length === 0 && <div className="quick-card__note"><Info size={14} /> No live playbook is available on this form. Use New scan for a demo scan or an SSH scan.</div>}
                 <button type="button" className="btn btn--secondary btn--block" onClick={() => openScan({ profile: 'custom' })}><Plus size={15} /> Custom scan</button>
               </div>
             </>
@@ -372,9 +381,13 @@ export function Discovery() {
             <h2 className="section-title">Scheduled discovery</h2>
             <p className="page-sub">Recurring sweeps run automatically while the Sightline server is online. Real schedules use the first saved credential for each protocol.</p>
           </div>
-          {canRun && <button type="button" className="btn btn--secondary" onClick={() => setScheduleOpen(true)}><Plus size={15} /> Add schedule</button>}
+          {canRun && capabilities.schedules && <button type="button" className="btn btn--secondary" onClick={() => setScheduleOpen(true)}><Plus size={15} /> Add schedule</button>}
         </div>
-        {schedules.length === 0 ? (
+        {!capabilities.schedules ? (
+          <InlineNotice tone="neutral" icon={<CalendarClock size={16} />}>
+            Scheduled discovery runs in the Node app or portable app. It is not available on the web form. You can still run scans by hand.
+          </InlineNotice>
+        ) : schedules.length === 0 ? (
           <div className="card"><EmptyState icon={<CalendarClock size={26} />} title="No schedules yet" description={canRun ? "Add a schedule so new devices don't wait for someone to press a button." : 'Your role can view schedules, but cannot create them.'} action={canRun ? <button type="button" className="btn btn--primary" onClick={() => setScheduleOpen(true)}><Plus size={15} /> Add schedule</button> : undefined} /></div>
         ) : (
           <div className="schedule-grid">
@@ -411,7 +424,7 @@ export function Discovery() {
         )}
       </section>
 
-      {canRun && scheduleOpen && (
+      {canRun && capabilities.schedules && scheduleOpen && (
         <ScheduleModal
           credentials={credentials}
           onClose={() => setScheduleOpen(false)}

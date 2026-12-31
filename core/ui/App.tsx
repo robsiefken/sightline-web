@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import type { AuthStatus, AuthUser, Permission, Theme } from '../model/auth';
 import type { Scan } from '../model/types';
+import { normalizeCapabilities, type AppCapabilities } from '../model/capabilities';
 import { Layout } from './components/Layout';
 import { ScanModal } from './components/ScanModal';
 import { Check, CircleAlert, Info, Lock, X } from 'lucide-react';
-import { AppActionsContext, type ScanPrefill, type ToastKind } from './lib/app-context';
+import { AppActionsContext, CapabilitiesContext, type ScanPrefill, type ToastKind } from './lib/app-context';
 import { apiGet, apiPatch, apiPost } from './lib/api';
 import { EmptyState, Spinner } from './components/ui';
 import { AuthPage } from './pages/AuthPage';
@@ -126,6 +127,15 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
   const [scanModal, setScanModal] = useState<{ open: boolean; prefill?: ScanPrefill; key: number }>({ open: false, key: 0 });
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [capabilities, setCapabilities] = useState<AppCapabilities>(() => normalizeCapabilities(null));
+
+  useEffect(() => {
+    let active = true;
+    apiGet<unknown>('/api/capabilities')
+      .then((res) => { if (active) setCapabilities(normalizeCapabilities(res)); })
+      .catch(() => { /* Older servers have no capability route: keep the full set. */ });
+    return () => { active = false; };
+  }, []);
 
   const bumpRefresh = useCallback(() => setRefreshTick((t) => t + 1), []);
   const can = useCallback((permission: Permission) => user.permissions.includes(permission), [user]);
@@ -149,7 +159,11 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
   const handleScanCreated = useCallback((scan: Scan) => {
     setScanModal((prev) => ({ ...prev, open: false }));
     bumpRefresh();
-    toast(scan.mode === 'demo' ? 'Demo scan started — results are simulated.' : 'Live scan started.', 'success');
+    if (scan.status === 'failed') {
+      toast(scan.error || 'The scan could not start.', 'error');
+    } else {
+      toast(scan.mode === 'demo' ? 'Demo scan started — results are simulated.' : 'Live scan started.', 'success');
+    }
     navigate(`/discovery?scan=${scan.id}`);
   }, [bumpRefresh, navigate, toast]);
 
@@ -186,6 +200,7 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
   );
 
   return (
+    <CapabilitiesContext.Provider value={capabilities}>
     <AppActionsContext.Provider value={actions}>
       <Routes>
         <Route element={<Layout />}>
@@ -218,5 +233,6 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
         ))}
       </div>
     </AppActionsContext.Provider>
+    </CapabilitiesContext.Provider>
   );
 }
