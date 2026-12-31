@@ -1,8 +1,8 @@
 # Sightline Web (PHP + MySQL)
 
-Sightline Web is the PHP website form of Sightline. It shows the same shared UI as the Node.js app and stores all data in a MySQL database. It has local login, users, roles and permissions, asset inventory, findings, reports, website monitors, network tools, site agents and update checks.
+Sightline Web is the PHP website form of Sightline. It shows the same shared UI as the Node.js app and stores all data in a MySQL database. It has local login, users, roles and permissions, asset inventory, findings, reports, website monitors, network tools, remote site sync and update checks.
 
-The PHP site cannot see a site's local network from a web server. The **Sightline site agent** (`https://github.com/robsiefken/sightline-agent`) runs ping and LLDP checks on each site's local network and sends the results to this PHP site over HTTPS with a site key.
+The PHP site cannot see a site's local network from a web server. The **Node app** and the **Windows portable app** are the site agents for their site. They keep all data in a local database, and can optionally sync one site's assets up to this PHP site over HTTPS with a site key. The web version can also queue commands for a remote site; the site app downloads and runs them on its next sync.
 
 ## Shared core
 
@@ -11,7 +11,7 @@ Sightline has three forms that share one code base:
 - Node.js app: `https://github.com/robsiefken/sightline` (source of the shared core)
 - Portable Windows app: `https://github.com/robsiefken/sightline-portable`
 - PHP website (this repo): `https://github.com/robsiefken/sightline-web`
-- Site agent: `https://github.com/robsiefken/sightline-agent`
+- Site agents: the Node app and the portable Windows app (optional web sync)
 
 This repo contains `core/` (a copy of the shared module: data model, status/ping logic, discovery logic, update check and the React UI source) and `public/` (the shared UI built from `core/ui`). Make shared changes only in `robsiefken/sightline` `core/`, build the UI there, then run:
 
@@ -26,7 +26,7 @@ That copies `core/` and the rebuilt `dist/` (into `public/`) from a sibling sigh
 - PHP 8.1 or newer with `pdo_mysql`, `curl`, `openssl`, `mbstring`, `json` and `ctype`
 - MySQL 8.0+ or MariaDB 10.6+
 - A web server (Apache, Nginx) or the PHP built-in server for testing
-- HTTPS on the public site URL (the site agent sends its site key over HTTPS)
+- HTTPS on the public site URL (the site app sends its site key over HTTPS)
 
 No Composer and no Node.js are needed on the web server.
 
@@ -101,44 +101,31 @@ The same shared UI and API contract as the Node app:
 - **Network tools:** DNS lookup, URL status, WHOIS/RDAP, TCP port check, ping and traceroute run from the PHP server with PHP functions and `ping`/`traceroute` commands.
 - **Integrations:** credential profiles and cloud accounts are stored with secrets encrypted (AES-256-GCM with the app key) and never shown again. SSH credential profiles can be tested against a host. SNMP and WMI credential tests, cloud sync, SSH/telnet terminals, remote power actions, the Windows command runner and Shared Contacts are **not available on the PHP site**; the UI hides them or marks them as available only in the Node app or portable app. The UI reads `/api/capabilities` to know what this form can run.
 - **Device images:** an asset page looks up a product photo by manufacturer and model (Brave if a key is set, then Openverse, then Wikimedia Commons), keeps only results that name the model, and caches the image in the asset row. A failed lookup is remembered for 10 minutes by default.
-- **Site agents:** site keys and agent reports (see below).
+- **Remote sites:** site keys, site app sync and queued commands for a remote site (see below).
 - **Update check:** once a week and from **Settings → Check for updates** (see below).
 
-## Site agents (local network checks at each site)
+## Remote sites (site app sync and queued commands)
 
-The PHP site cannot reach a site's LAN. Put one copy of the agent (`robsiefken/sightline-agent`, `SightlineAgent.exe`) at each site, for example on a USB drive or a small always-on PC.
+The Node.js app and the Windows portable app are the site agents. Each one runs at a site and keeps all data in its local SQLite database. The link to the web version is optional; the app works fully offline.
 
-1. In Sightline Web, open **Settings → Site agents** (or use the API with an administrator session: `POST /api/sites/:id/agent-key`, body `{}`). The response shows a new key `sk_...` **once**. Store it safely. The site stores only a SHA-256 hash and a short prefix.
-2. Assign assets with IP addresses to that site (Site field on the asset). The agent gets the asset list for its site from the server.
-3. On the site computer, copy `SightlineAgent.exe` and create `agent.config.json` beside it (or run `SightlineAgent.exe --init`), for example:
+1. In Sightline Web, open **Settings → Remote sites** and create a site key (or use the API with an administrator session: `POST /api/sites/:id/agent-key`, body `{}`). The response shows a new key `sk_...` **once**. Store it safely. The site stores only a SHA-256 hash and a short prefix.
+2. In the Node app or portable app at the site, open **Settings → Web sync**. Enter the web URL, the site key, choose the local site this app represents, and set a sync frequency. The frequency is optional (0 = manual sync only). Use **Sync now** to test.
+3. When the app syncs, it sends only the assets assigned to the chosen local site and receives queued commands for that site.
 
-```json
-{
-  "siteUrl": "https://sightline.example.com",
-  "siteKey": "sk_...",
-  "siteName": "Denver Office",
-  "intervalMinutes": 15,
-  "lldp": {
-    "community": "public",
-    "targets": ["192.168.30.2", "192.168.30.3"]
-  }
-}
-```
+Site-sync endpoints on this site (all require the `X-Site-Key` header; the app checks the HTTPS certificate):
 
-4. Test with `SightlineAgent.exe --once`, then keep it running (Task Scheduler at startup or leave the window open). It checks in on start and then every interval.
+- `POST /api/site-sync` → body `{agentVersion, platform, localSiteName, assets:[...], commandResults:[...]}`. Upserts the sent assets for the key's site only and returns `{site, serverTime, created, updated, skipped, commands:[{id,type,payload,createdAt}]}`. Asset identity is `externalId` when set, otherwise `local:<sourceId>`. Manual fields on the web version stay in place, and an empty local note does not clear a web note. The first queued commands for the site are marked `delivered` and returned once.
+- `POST /api/site-sync/results` → body `{commandResults:[{id, ok, message, data}]}`. Marks delivered commands as `completed` or `failed` for the key's site only.
 
-Agent endpoints on this site (all require the `X-Site-Key` header; HTTPS is verified by the agent):
+Command types the site app runs locally:
 
-- `GET /api/agent/config` → `{site, assets:[{id,hostname,ip,type,status}], lldpTargets, serverTime}` (updates the agent's last-seen time)
-- `POST /api/agent/heartbeat` → `{ok:true}` (updates version, last IP and last-seen time)
-- `POST /api/agent/results` → applies ping results and LLDP links/neighbors (see below)
+- `check_status` (payload `{}`): pings the site's own assets with an IP address and updates their status.
+- `ping` (payload `{host}`): pings one private IPv4 address, loopback or hostname.
+- `run_scan` (payload `{target, profile, protocols?}`): starts a live scan on the site app. Private targets only.
 
-What the PHP site does with an agent report:
+Web management API (admin session, `users.manage`): `GET /api/agents` (site keys, last sync status, queued count, recent commands), `POST /api/sites/:id/agent-key`, `DELETE /api/sites/:id/agent-key` (revoke), `POST /api/site-commands` (body `{siteId, type, payload}`), `DELETE /api/site-commands/:id` (cancel a queued command).
 
-- **Ping result:** sets the asset to **Online** or **Offline** when the status was not set by hand. If a user set the status manually, the asset keeps its manual status and the report appears as a pending change with source **Network probe** (accept or dismiss on the asset page). An unknown result leaves the status unchanged.
-- **LLDP result:** merges the links into the local device's **LLDP neighbors** table (deduplicated), adds `LLDP: <port> → <neighbor> (<neighborPort>) · <capabilities>` lines to its notes, adds `lldp` to its sources, creates a neighbor asset when no asset matches by name, MAC or management IP (type from capabilities, manufacturer from the system description), and adds the return link on the neighbor asset. One activity entry records each report.
-
-Site-key management API (admin session, `users.manage`): `GET /api/agents`, `POST /api/sites/:id/agent-key`, `DELETE /api/sites/:id/agent-key` (revoke).
+The old standalone agent API (`/api/agent/config`, `/api/agent/heartbeat`, `/api/agent/results`) is removed. Existing installs must run `php scripts/setup.php` again to add the `site_commands` table. The `robsiefken/sightline-agent` repo is no longer needed.
 
 ## Update check
 
@@ -160,7 +147,7 @@ Website monitors need a scheduler to run checks when the page is not open. Add a
 * * * * * php /var/www/sightline-web/scripts/cron.php >> /var/log/sightline-cron.log 2>&1
 ```
 
-`scripts/cron.php` runs due website monitor checks, the weekly update check when due, and records due schedules (live scans run from the site agent). It is safe to run as often as you like.
+`scripts/cron.php` runs due website monitor checks, the weekly update check when due, and records due schedules (live scans run from the site app). It is safe to run as often as you like.
 
 ## Configuration reference
 
@@ -190,7 +177,7 @@ If the database is missing or not reachable, the API returns HTTP 503 with a mes
 
 ## Security notes
 
-- Serve the site over **HTTPS** only. The session cookie is marked `Secure` when HTTPS is detected (direct or via `X-Forwarded-Proto`). The site agent verifies HTTPS certificates.
+- Serve the site over **HTTPS** only. The session cookie is marked `Secure` when HTTPS is detected (direct or via `X-Forwarded-Proto`). The site app verifies HTTPS certificates.
 - Keep `config/config.php` private (mode 0600) and outside any git commit. `.gitignore` excludes it.
 - The app key encrypts stored credential and cloud secrets (AES-256-GCM). If it changes, saved secrets cannot be read.
 - Site keys are high-entropy random values (`sk_` + 48 hex characters). Only the SHA-256 hash and a 12-character prefix are stored. Revoke a key in Settings and generate a new one if a site computer is lost.
@@ -198,7 +185,7 @@ If the database is missing or not reachable, the API returns HTTP 503 with a mes
 - Every API route checks the signed-in session and the same permission names as the shared core (`core/model/auth.ts`). All SQL uses prepared statements.
 - Security headers are set by the front controller: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cache-Control: no-store` on API replies.
 - Do not expose `web/`, `scripts/`, `tests/` or `config/` from the web server. Only `public/` is public.
-- The PHP site sends no commands to targets. Network tools only run read-only checks from the PHP server. Ping/traceroute need the `ping`/`traceroute` binaries and `exec`; if they are missing or disabled, the tool reports a clear error.
+- The PHP site sends no commands to targets directly. Network tools only run read-only checks from the PHP server. Ping/traceroute need the `ping`/`traceroute` binaries and `exec`; if they are missing or disabled, the tool reports a clear error. Remote commands are queued here and run by the site app; the site app limits pings and live scans to private networks.
 
 ## Tests
 
@@ -211,11 +198,11 @@ export SIGHTLINE_DB_HOST=127.0.0.1 SIGHTLINE_DB_PORT=3306 SIGHTLINE_DB_NAME=sigh
        SIGHTLINE_APP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 php scripts/setup.php --force
 
-# 2. Run the smoke test (about 140 checks: UI, auth, CRUD, scans, updates, agent, monitors, tools)
+# 2. Run the smoke test (about 156 checks: UI, auth, CRUD, scans, updates, remote site sync and commands, monitors, tools)
 php tests/smoke.php
 ```
 
-It covers: UI and SPA fallback, first-run setup, login/logout, password/theme, health, meta, capabilities; sites/people/departments/manufacturers/device types/categories; users, roles, permissions and safeguards; assets CRUD, filters, bulk move, pending changes, exports; demo scans, live-scan rejections, findings; overview; credentials, cloud, schedules; update check (newer release, no-release 404); site keys and agent config/heartbeat/results (ping status, manual status protection, accept pending change, LLDP links, neighbor asset creation, key revocation, bad keys); website monitors and alerts; network tools; device images from a mock provider; and the "not available on the PHP site" replies.
+It covers: UI and SPA fallback, first-run setup, login/logout, password/theme, health, meta, capabilities; sites/people/departments/manufacturers/device types/categories; users, roles, permissions and safeguards; assets CRUD, filters, bulk move, pending changes, exports; demo scans, live-scan rejections, findings; overview; credentials, cloud, schedules; update check (newer release, no-release 404); site keys, site sync (site-scoped asset create and update, manual status protection, web note kept, bad keys), queued commands (site scoping, delivery once, results, cancel, revocation); website monitors and alerts; network tools; device images from a mock provider; and the "not available on the PHP site" replies.
 
 Live SSH checks use a small mock SSH server (`tests/mock-ssh-server.cjs`). The smoke test starts it when Node and the `ssh2` package are available (the workspace `node_modules` or `SIGHTLINE_SSH2_MODULE`); otherwise those checks are skipped with a note. They cover SSH credential tests (good and bad password), SSH live scan, asset creation and a second scan that updates the same asset.
 
@@ -243,7 +230,7 @@ web/device_image.php  device image lookup and cache
 web/monitors.php    website monitors, checks, alerts
 web/tools.php       DNS, URL, WHOIS/RDAP, port, ping, traceroute
 web/updates.php     weekly update check
-web/agents.php      site agent endpoints and site key management
+web/agents.php      site sync endpoints, queued site commands, site key management
 web/schema.sql      MySQL schema (data model matching core/model/types.ts)
 scripts/setup.php   database setup script
 scripts/cron.php    scheduled monitor checks, update check, due schedules
@@ -259,7 +246,7 @@ config/config.php   created by setup (gitignored)
 
 ## Known limits of the PHP form
 
-These features stay on the Node.js app / portable app or the site agent. The shared UI reads `/api/capabilities` and hides or marks them, so the PHP site does not show buttons that always fail.
+These features stay on the Node.js app or portable app. The shared UI reads `/api/capabilities` and hides or marks them, so the PHP site does not show buttons that always fail.
 
 - **Live scans:** the PHP site runs live **SSH** scans only. Live SNMP, LLDP and WMI scans (and WMI/Windows actions) need the Node app or portable app. The scan dialog disables those protocols for live scans and says why; the API rejects them with a 400 message. **Demo lab** scans work with every protocol.
 - **SSH scan worker:** the web server must be able to start a PHP CLI process (`exec`, `proc_open` or `popen`) and run `scripts/scan-worker.php`. If not, `/api/capabilities` reports that live scans are not available and the UI says so. Worker errors go to `logs/scan-worker.log`.
@@ -268,7 +255,7 @@ These features stay on the Node.js app / portable app or the site agent. The sha
 - **Cloud sync:** cloud accounts can be listed and removed, but Connect and Sync now are hidden and account status shows "Saved only". Cloud sync runs in the Node app or portable app.
 - **Terminals and Windows actions:** SSH/Telnet terminals, remote Windows power actions and the Windows command runner are hidden, with a note on Network Tools. Asset pages already hide their buttons through the API flags.
 - **Shared Contacts:** the nav is hidden and the route shows a note that it is not available on the web form.
-- **Website ping/LLDP status checks** use the **site agent** (the PHP server cannot reach a site LAN). The **Check status** button on an asset page says this.
+- **Website ping/LLDP status checks** use the **site app** (the PHP server cannot reach a site LAN). Queue a **Check status** command under **Settings → Remote sites**, or run it in the Node app or portable app. The **Check status** button on an asset page says this.
 - Printer-health collection (Printer MIB reads) is not available on the PHP site.
 
 ## License

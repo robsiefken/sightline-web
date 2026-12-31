@@ -4,8 +4,8 @@ This folder is the one shared module for all Sightline forms:
 
 - **Node app** (`robsiefken/sightline`) uses `core/` directly.
 - **Portable Windows app** (`robsiefken/sightline-portable`) uses a copy of `core/` in its repo and puts the Node server and `core/` into one `Sightline.exe`.
-- **PHP website** (`robsiefken/sightline-web`) serves `core/ui` (the same built UI) and uses the same data model and API shape. Its site agent runs the shared ping and LLDP code.
-- **Site agent** (`robsiefken/sightline-agent`) uses `core/status`, `core/discovery` and `core/model`.
+- **PHP website** (`robsiefken/sightline-web`) serves `core/ui` (the same built UI) and uses the same data model and API shape.
+- **Site agents** are the Node app and the portable app. They keep data locally and can optionally sync one site to the PHP website.
 
 ## What is in the core
 
@@ -24,7 +24,7 @@ Make every change to the shared model, UI, ping/status logic, discovery logic or
 Then run the sync script to copy `core/` into each other checkout:
 
 ```bash
-node scripts/sync-core.mjs ../sightline-portable ../sightline-web ../sightline-agent
+node scripts/sync-core.mjs ../sightline-portable ../sightline-web
 ```
 
 The script copies this `core/` folder over `<repo>/core` and prints what changed. Commit and push each repo. The optional GitHub workflow `.github/workflows/sync-core.yml` does the same on every push to `main` when Rob adds a `CORE_SYNC_TOKEN` secret with write access to the other repos.

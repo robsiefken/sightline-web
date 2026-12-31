@@ -34,13 +34,13 @@ try {
         echo 'update check: ' . ($result['updateAvailable'] ? 'new version ' . $result['latestVersion'] : (!empty($result['error']) ? $result['error'] : 'up to date')) . "\n";
     }
 
-    // 3. Due schedules. Live scans run from the site agent, so cron only records the due run and advances the next run.
+    // 3. Due schedules. Live scans run from the site app (Node app or portable app), so cron only records the due run and advances the next run.
     $schedules = db_all('SELECT * FROM schedules WHERE enabled = 1 AND next_run IS NOT NULL AND next_run <= ? ORDER BY next_run ASC LIMIT 20', [$now]);
     foreach ($schedules as $schedule) {
         $seconds = $schedule['cadence'] === 'hourly' ? 3600 : ($schedule['cadence'] === 'weekly' ? 7 * 86400 : 86400);
         $next = gmdate('Y-m-d\TH:i:s', time() + $seconds) . '.000Z';
         q('UPDATE schedules SET last_run = ?, next_run = ? WHERE id = ?', [$now, $next, $schedule['id']]);
-        add_activity('system', 'Schedule due: ' . $schedule['name'], "{$schedule['target']} · live scans run from the site agent · next run $next");
+        add_activity('system', 'Schedule due: ' . $schedule['name'], "{$schedule['target']} · live scans run from the site app · next run $next");
         echo "schedule {$schedule['name']}: due (recorded)\n";
     }
 

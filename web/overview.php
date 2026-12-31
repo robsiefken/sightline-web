@@ -57,7 +57,7 @@ function protocol_health(array $assets): array
         [
             'key' => 'lldp', 'label' => 'LLDP', 'assets' => $lldpCount,
             'status' => 'operational',
-            'detail' => 'Reads LLDP-MIB on the site agent',
+            'detail' => 'Reads LLDP-MIB on the site app',
         ],
         [
             'key' => 'wmi', 'label' => 'WMI', 'assets' => $countSource('wmi'),

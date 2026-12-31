@@ -74,15 +74,13 @@ try {
         handle_auth_logout();
     }
 
-    // Site agent endpoints use a site key, not a user session.
-    if ($path === '/api/agent/config' && $method === 'GET') {
-        handle_agent_config();
+    // Remote site sync endpoints use a site key, not a user session. The Node app
+    // and the Windows portable app call these to sync one site and run commands.
+    if ($path === '/api/site-sync' && $method === 'POST') {
+        handle_site_sync();
     }
-    if ($path === '/api/agent/heartbeat' && $method === 'POST') {
-        handle_agent_heartbeat();
-    }
-    if ($path === '/api/agent/results' && $method === 'POST') {
-        handle_agent_results();
+    if ($path === '/api/site-sync/results' && $method === 'POST') {
+        handle_site_sync_results();
     }
 
     // Everything else under /api needs a signed-in user.
@@ -138,6 +136,12 @@ try {
     }
     if ($path === '/api/agents' && $method === 'GET') {
         handle_agents_list();
+    }
+    if ($path === '/api/site-commands' && $method === 'POST') {
+        handle_site_command_queue();
+    }
+    if (preg_match('#^/api/site-commands/([A-Za-z0-9_:-]+)$#', $path, $m) && $method === 'DELETE') {
+        handle_site_command_delete($m[1]);
     }
 
     // Device types and categories.

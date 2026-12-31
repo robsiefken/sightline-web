@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Boxes, Building2, Factory, Layers, MapPin, Pencil, Plus, Trash2, UserRound, Users } from 'lucide-react';
 import type { Department, DeviceType, Manufacturer, Person, Site } from '../../model/types';
 import { apiDelete, apiGet, apiPatch, apiPost, formatDateTime, pluralize, timeAgo } from '../lib/api';
-import { useAppActions } from '../lib/app-context';
+import { useAppActions, useCapabilities } from '../lib/app-context';
 import { scrollModalToTop } from '../lib/modal-scroll';
 import { ConfirmDialog, EmptyState, Field, InlineNotice, Modal, PageSkeleton, Spinner, cx } from '../components/ui';
 import { UpdateCheckCard } from '../components/UpdateCheckCard';
-import { SiteAgentsCard } from '../components/SiteAgentsCard';
+import { RemoteSitesCard } from '../components/RemoteSitesCard';
+import { WebSyncCard } from '../components/WebSyncCard';
 
 type EntityKind = 'site' | 'person' | 'department' | 'manufacturer' | 'deviceType';
 
@@ -158,6 +159,7 @@ function EntityModal({ kind, existing, onClose, onSaved }: {
 
 export function Settings() {
   const { toast } = useAppActions();
+  const capabilities = useCapabilities();
   const [sites, setSites] = useState<Site[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -250,7 +252,7 @@ export function Settings() {
       {error && <InlineNotice tone="error">{error} <button className="link-btn" onClick={load}>Try again</button></InlineNotice>}
 
       <UpdateCheckCard />
-      <SiteAgentsCard />
+      {capabilities.siteSync ? <WebSyncCard /> : capabilities.form === 'php' ? <RemoteSitesCard /> : null}
 
       <div className="access-summary">
         <div className="integration-summary__item"><MapPin size={16} /><span><b>{pluralize(sites.length, 'site')}</b> defined</span></div>

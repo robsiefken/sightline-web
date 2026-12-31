@@ -19,6 +19,8 @@ export interface AppCapabilities {
   schedules: boolean;
   cloudSync: boolean;
   sharedContacts: boolean;
+  /** True when this app can sync a local site up to the PHP web version (Node and portable apps). */
+  siteSync: boolean;
 }
 
 /** The Node and portable apps can run every feature. */
@@ -32,6 +34,7 @@ export const FULL_CAPABILITIES: AppCapabilities = {
   schedules: true,
   cloudSync: true,
   sharedContacts: true,
+  siteSync: true,
 };
 
 const ALL_PROTOCOLS: ScanProtocol[] = ['snmp', 'lldp', 'wmi', 'ssh'];
@@ -77,5 +80,6 @@ export function normalizeCapabilities(raw: unknown): AppCapabilities {
     schedules: bool(raw.schedules, FULL_CAPABILITIES.schedules),
     cloudSync: bool(raw.cloudSync, FULL_CAPABILITIES.cloudSync),
     sharedContacts: bool(raw.sharedContacts, FULL_CAPABILITIES.sharedContacts),
+    siteSync: bool(raw.siteSync, FULL_CAPABILITIES.siteSync),
   };
 }

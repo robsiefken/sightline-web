@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS sites (
   UNIQUE KEY uq_sites_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- One site key per site for the site agent. The key is stored as a SHA-256 hash.
+-- One site key per site for the remote site app (Node app or Windows portable app). The key is stored as a SHA-256 hash.
 CREATE TABLE IF NOT EXISTS site_agents (
   site_id VARCHAR(64) NOT NULL PRIMARY KEY,
   key_hash CHAR(64) NOT NULL,
@@ -62,6 +62,23 @@ CREATE TABLE IF NOT EXISTS site_agents (
   created_at VARCHAR(32) NOT NULL,
   updated_at VARCHAR(32) NOT NULL,
   CONSTRAINT fk_site_agents_site FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Commands queued on the web version for a remote site. The site app downloads them on sync, runs them locally and reports the result.
+CREATE TABLE IF NOT EXISTS site_commands (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  site_id VARCHAR(64) NOT NULL,
+  command_type VARCHAR(32) NOT NULL,
+  payload LONGTEXT NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'queued',
+  created_by VARCHAR(64) NULL,
+  created_at VARCHAR(32) NOT NULL,
+  delivered_at VARCHAR(32) NULL,
+  completed_at VARCHAR(32) NULL,
+  result LONGTEXT NULL,
+  error TEXT NULL,
+  KEY idx_site_commands_site (site_id, status, created_at),
+  CONSTRAINT fk_site_commands_site FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS people (
@@ -313,7 +330,7 @@ CREATE TABLE IF NOT EXISTS activity (
   KEY idx_activity_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Small key/value store for the web form: weekly update check result, site agent checks, app metadata.
+-- Small key/value store for the web form: weekly update check result, site sync status, app metadata.
 CREATE TABLE IF NOT EXISTS app_settings (
   setting_key VARCHAR(80) NOT NULL PRIMARY KEY,
   setting_value LONGTEXT NOT NULL,

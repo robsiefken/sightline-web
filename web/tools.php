@@ -1,6 +1,6 @@
 <?php
 // Read-only network tools that run from the PHP server.
-// Local-network discovery (ping status, LLDP) for sites runs on the site agent.
+// Local-network discovery (ping status, LLDP) for sites runs on the Node app or portable app at the site.
 
 declare(strict_types=1);
 

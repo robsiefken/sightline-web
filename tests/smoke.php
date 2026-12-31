@@ -282,7 +282,7 @@ try {
     check('meta lists type labels and profiles', $r['status'] === 200 && ($r['json']['typeLabels']['server'] ?? '') === 'Servers' && count($r['json']['profiles'] ?? []) === 7);
     $r = req('GET', '/api/capabilities', null, $adminJar);
     $cap = $r['json'] ?? [];
-    check('capabilities describe the PHP form limits', $r['status'] === 200 && ($cap['form'] ?? '') === 'php' && ($cap['scans']['live'] ?? false) === true && ($cap['scans']['protocols'] ?? []) === ['ssh'] && ($cap['deviceImages'] ?? false) === true && ($cap['credentialTests']['ssh'] ?? false) === true && ($cap['credentialTests']['snmp'] ?? true) === false && ($cap['terminals']['ssh'] ?? true) === false && ($cap['windowsActions']['power'] ?? true) === false && ($cap['schedules'] ?? true) === false && ($cap['cloudSync'] ?? true) === false && ($cap['sharedContacts'] ?? true) === false, 'body ' . $r['body']);
+    check('capabilities describe the PHP form limits', $r['status'] === 200 && ($cap['form'] ?? '') === 'php' && ($cap['scans']['live'] ?? false) === true && ($cap['scans']['protocols'] ?? []) === ['ssh'] && ($cap['deviceImages'] ?? false) === true && ($cap['credentialTests']['ssh'] ?? false) === true && ($cap['credentialTests']['snmp'] ?? true) === false && ($cap['terminals']['ssh'] ?? true) === false && ($cap['windowsActions']['power'] ?? true) === false && ($cap['schedules'] ?? true) === false && ($cap['cloudSync'] ?? true) === false && ($cap['sharedContacts'] ?? true) === false && ($cap['siteSync'] ?? true) === false, 'body ' . $r['body']);
 
     echo "\nSites, directories and categories\n";
     $r = req('POST', '/api/sites', ['name' => 'Denver Office'], $adminJar);
@@ -498,7 +498,7 @@ try {
     $r = req('POST', '/api/updates/check', [], $viewerJar);
     check('viewer can check for updates', $r['status'] === 200 && ($r['json']['updateAvailable'] ?? false) === true);
 
-    echo "\nSite agent\n";
+    echo "\nSite sync and remote commands\n";
     $r = req('POST', '/api/sites/' . $siteId . '/agent-key', [], $adminJar);
     check('create site key returns the key once', $r['status'] === 201 && str_starts_with($r['json']['key'] ?? '', 'sk_') && str_starts_with($r['json']['keyPrefix'] ?? '', 'sk_'), 'body ' . $r['body']);
     $siteKey = $r['json']['key'] ?? '';
@@ -509,70 +509,102 @@ try {
             $agentItem = $item;
         }
     }
-    check('agents list shows the site has a key', $r['status'] === 200 && count($r['json']['items'] ?? []) === 2 && $agentItem !== null && ($agentItem['hasKey'] ?? false) === true, 'body ' . substr($r['body'], 0, 300));
-    // Asset assigned to the site for agent ping checks.
-    $r = req('POST', '/api/assets', ['hostname' => 'site-switch', 'ip' => '10.20.30.2', 'type' => 'switch', 'status' => 'unknown', 'criticality' => 'high', 'siteId' => $siteId], $adminJar);
-    $switchId = $r['json']['asset']['id'] ?? '';
-    check('create asset for agent checks', $r['status'] === 201 && $switchId !== '');
+    check('agents list shows the site has a key', $r['status'] === 200 && count($r['json']['items'] ?? []) === 2 && $agentItem !== null && ($agentItem['hasKey'] ?? false) === true && array_key_exists('syncStatus', $agentItem) && $agentItem['syncStatus'] === null && ($agentItem['queuedCount'] ?? -1) === 0, 'body ' . substr($r['body'], 0, 300));
+    $r = req('GET', '/api/agent/config', null, $adminJar);
+    check('old site agent config endpoint is removed', $r['status'] === 404);
     $r = req('GET', '/api/agent/config');
-    check('agent config without key returns 401', $r['status'] === 401);
-    $r = req('GET', '/api/agent/config', null, null, ['X-Site-Key' => 'sk_wrong']);
-    check('agent config with a bad key returns 401', $r['status'] === 401);
-    $r = req('GET', '/api/agent/config', null, null, ['X-Site-Key' => $siteKey]);
-    check('agent config lists the site assets', $r['status'] === 200 && ($r['json']['site']['id'] ?? '') === $siteId && in_array('site-switch', array_column($r['json']['assets'] ?? [], 'hostname'), true));
-    $r = req('POST', '/api/agent/heartbeat', ['agentVersion' => '1.0.0', 'hostname' => 'site-pc', 'os' => 'Windows'], null, ['X-Site-Key' => $siteKey]);
-    check('agent heartbeat', $r['status'] === 200 && ($r['json']['ok'] ?? false) === true);
-    $r = req('POST', '/api/agent/results', [
-        'agentVersion' => '1.0.0', 'sentAt' => gmdate('c'),
-        'checks' => [['assetId' => $switchId, 'ip' => '10.20.30.2', 'reachable' => true, 'replyMs' => 4.2, 'checkedAt' => gmdate('c')]],
-        'lldp' => [],
+    check('old site agent endpoint needs no key handling', $r['status'] === 401 && str_contains($r['json']['error'] ?? '', 'sign in') === false && ($r['json']['error'] ?? '') !== '');
+    // Asset on the other site, to check that site sync stays site specific.
+    $r = req('POST', '/api/assets', ['hostname' => 'austin-ap', 'ip' => '10.20.40.9', 'type' => 'access_point', 'siteId' => $site2Id], $adminJar);
+    $otherAssetId = $r['json']['asset']['id'] ?? '';
+    check('create asset on the other site', $r['status'] === 201 && $otherAssetId !== '');
+    $r = req('POST', '/api/site-sync', ['agentVersion' => '1.0.0', 'assets' => [], 'commandResults' => []]);
+    check('site sync without key returns 401', $r['status'] === 401);
+    $r = req('POST', '/api/site-sync', ['agentVersion' => '1.0.0', 'assets' => [], 'commandResults' => []], null, ['X-Site-Key' => 'sk_wrong']);
+    check('site sync with a bad key returns 401', $r['status'] === 401);
+    $r = req('POST', '/api/site-sync', [
+        'agentVersion' => '1.0.0', 'platform' => 'win32', 'localSiteName' => 'Denver local',
+        'assets' => [[
+            'sourceId' => 'loc-sw-1', 'hostname' => 'site-switch', 'ip' => '10.20.30.2', 'mac' => 'aa:bb:cc:dd:ee:01',
+            'type' => 'switch', 'manufacturer' => 'TP-Link', 'model' => 'TL-SG2210P', 'status' => 'online', 'criticality' => 'high',
+            'location' => 'Comms room', 'openPorts' => [['port' => 22, 'protocol' => 'tcp', 'service' => 'ssh']], 'tags' => ['core'], 'notes' => 'Synced from Denver app',
+        ]],
+        'commandResults' => [],
     ], null, ['X-Site-Key' => $siteKey]);
-    check('agent ping result updates asset status', $r['status'] === 200 && ($r['json']['updatedChecks'] ?? 0) === 1, 'body ' . $r['body']);
-    $r = req('GET', '/api/assets/' . $switchId, null, $adminJar);
-    check('asset is online after the agent report', ($r['json']['asset']['status'] ?? '') === 'online');
-    // Manual status protection: set status by hand, then the agent reports offline.
-    $r = req('PATCH', '/api/assets/' . $switchId, ['status' => 'online'], $adminJar);
-    check('manual status edit works', $r['status'] === 200);
-    $r = req('POST', '/api/agent/results', [
-        'agentVersion' => '1.0.0', 'sentAt' => gmdate('c'),
-        'checks' => [['assetId' => null, 'ip' => '10.20.30.2', 'reachable' => false, 'replyMs' => null, 'checkedAt' => gmdate('c')]],
-        'lldp' => [],
-    ], null, ['X-Site-Key' => $siteKey]);
-    check('agent manual-target check by IP works', $r['status'] === 200 && ($r['json']['updatedChecks'] ?? 0) === 1);
-    $r = req('GET', '/api/assets/' . $switchId, null, $adminJar);
-    $pending = $r['json']['pendingChanges'] ?? [];
-    $statusPending = null;
-    foreach ($pending as $change) {
-        if (($change['field'] ?? '') === 'status') {
-            $statusPending = $change;
+    check('site sync creates the site asset', $r['status'] === 200 && ($r['json']['created'] ?? 0) === 1 && ($r['json']['updated'] ?? 0) === 0 && ($r['json']['site']['id'] ?? '') === $siteId && ($r['json']['commands'] ?? null) === [], 'body ' . $r['body']);
+    $r = req('GET', '/api/assets?search=site-switch', null, $adminJar);
+    $synced = $r['json']['items'][0] ?? null;
+    $syncedId = $synced['id'] ?? '';
+    check('synced asset is stored with web fields', is_array($synced) && ($synced['siteId'] ?? '') === $siteId && ($synced['manufacturer'] ?? '') === 'TP-Link' && ($synced['mac'] ?? '') === 'AA:BB:CC:DD:EE:01' && ($synced['status'] ?? '') === 'online' && ($synced['externalId'] ?? '') === 'local:loc-sw-1' && count($synced['openPorts'] ?? []) === 1, 'asset ' . json_encode($synced, JSON_UNESCAPED_SLASHES));
+    $r = req('GET', '/api/assets?search=austin-ap', null, $adminJar);
+    check('assets on other sites are not touched by site sync', ($r['json']['items'][0]['siteId'] ?? '') === $site2Id && ($r['json']['items'][0]['hostname'] ?? '') === 'austin-ap');
+    $r = req('POST', '/api/site-sync', ['agentVersion' => '1.0.0', 'assets' => [['sourceId' => 'loc-sw-1', 'hostname' => 'site-switch', 'ip' => '10.20.30.2', 'type' => 'switch', 'status' => 'offline', 'location' => 'Comms room', 'notes' => '']], 'commandResults' => []], null, ['X-Site-Key' => $siteKey]);
+    check('site sync updates an existing asset', $r['status'] === 200 && ($r['json']['created'] ?? -1) === 0 && ($r['json']['updated'] ?? 0) === 1, 'body ' . $r['body']);
+    $r = req('GET', '/api/assets/' . $syncedId, null, $adminJar);
+    check('site sync keeps the web note when the local note is empty', ($r['json']['asset']['status'] ?? '') === 'offline' && ($r['json']['asset']['notes'] ?? '') === 'Synced from Denver app', 'body ' . substr($r['body'], 0, 400));
+    // Manual edits on the web version win over the next sync.
+    $r = req('PATCH', '/api/assets/' . $syncedId, ['status' => 'warning'], $adminJar);
+    check('manual status edit on a synced asset works', $r['status'] === 200);
+    $r = req('POST', '/api/site-sync', ['agentVersion' => '1.0.0', 'assets' => [['sourceId' => 'loc-sw-1', 'hostname' => 'site-switch', 'status' => 'online']], 'commandResults' => []], null, ['X-Site-Key' => $siteKey]);
+    check('site sync still updates other fields', $r['status'] === 200 && ($r['json']['updated'] ?? 0) === 1, 'body ' . $r['body']);
+    $r = req('GET', '/api/assets/' . $syncedId, null, $adminJar);
+    check('site sync keeps a manual status on the web version', ($r['json']['asset']['status'] ?? '') === 'warning' && in_array('status', $r['json']['manualFields'] ?? [], true), 'body ' . substr($r['body'], 0, 400));
+
+    // Queue commands for this site and for the other site.
+    $r = req('POST', '/api/site-commands', ['siteId' => $siteId, 'type' => 'bogus', 'payload' => []], $adminJar);
+    check('unknown site command type is rejected', $r['status'] === 400);
+    $r = req('POST', '/api/site-commands', ['siteId' => $siteId, 'type' => 'ping', 'payload' => ['host' => '8.8.8.8']], $adminJar);
+    check('public ping target is rejected', $r['status'] === 400);
+    $r = req('POST', '/api/site-commands', ['siteId' => $siteId, 'type' => 'ping', 'payload' => ['host' => '10.20.30.2']], $adminJar);
+    $pingCmdId = $r['json']['command']['id'] ?? '';
+    check('queue a ping command', $r['status'] === 201 && $pingCmdId !== '' && ($r['json']['command']['status'] ?? '') === 'queued' && ($r['json']['command']['payload']['host'] ?? '') === '10.20.30.2', 'body ' . $r['body']);
+    $r = req('POST', '/api/site-commands', ['siteId' => $siteId, 'type' => 'check_status', 'payload' => []], $adminJar);
+    $checkCmdId = $r['json']['command']['id'] ?? '';
+    check('queue a check status command', $r['status'] === 201 && $checkCmdId !== '');
+    $r = req('POST', '/api/site-commands', ['siteId' => $site2Id, 'type' => 'run_scan', 'payload' => ['target' => '10.20.40.0/24', 'profile' => 'quick']], $adminJar);
+    $otherCmdId = $r['json']['command']['id'] ?? '';
+    check('queue a scan command for the other site', $r['status'] === 201 && $otherCmdId !== '' && ($r['json']['command']['payload']['target'] ?? '') === '10.20.40.0/24');
+    $r = req('GET', '/api/agents', null, $adminJar);
+    $itemFor = function (array $items, string $id): ?array {
+        foreach ($items as $item) {
+            if (($item['siteId'] ?? '') === $id) {
+                return $item;
+            }
+        }
+        return null;
+    };
+    $siteItem = $itemFor($r['json']['items'] ?? [], $siteId);
+    $otherItem = $itemFor($r['json']['items'] ?? [], $site2Id);
+    check('agents list shows queued command counts per site', $siteItem !== null && ($siteItem['queuedCount'] ?? -1) === 2 && $otherItem !== null && ($otherItem['queuedCount'] ?? -1) === 1);
+    $r = req('POST', '/api/site-sync', ['agentVersion' => '1.0.0', 'assets' => [], 'commandResults' => []], null, ['X-Site-Key' => $siteKey]);
+    $deliveredIds = array_column($r['json']['commands'] ?? [], 'id');
+    check('site sync downloads only queued commands for its own site', $r['status'] === 200 && count($deliveredIds) === 2 && in_array($pingCmdId, $deliveredIds, true) && in_array($checkCmdId, $deliveredIds, true) && !in_array($otherCmdId, $deliveredIds, true), 'body ' . $r['body']);
+    $r = req('POST', '/api/site-sync', ['agentVersion' => '1.0.0', 'assets' => [], 'commandResults' => []], null, ['X-Site-Key' => $siteKey]);
+    check('delivered commands are not sent twice', $r['status'] === 200 && ($r['json']['commands'] ?? null) === []);
+    $r = req('POST', '/api/site-sync/results', ['commandResults' => [['id' => $pingCmdId, 'ok' => true, 'message' => '10.20.30.2 online', 'data' => ['reachable' => true]], ['id' => $checkCmdId, 'ok' => false, 'message' => 'No assets to check']]], null, ['X-Site-Key' => $siteKey]);
+    check('site sync results mark commands completed and failed', $r['status'] === 200 && ($r['json']['updated'] ?? 0) === 2, 'body ' . $r['body']);
+    $r = req('GET', '/api/agents', null, $adminJar);
+    $siteItem = $itemFor($r['json']['items'] ?? [], $siteId);
+    $commandsById = [];
+    foreach ($siteItem['recentCommands'] ?? [] as $command) {
+        $commandsById[$command['id']] ??= $command;
+    }
+    $queueCmd = null;
+    foreach ($r['json']['items'] ?? [] as $item) {
+        if (($item['siteId'] ?? '') === $site2Id) {
+            $queueCmd = $item['recentCommands'][0] ?? null;
         }
     }
-    check('manual status is protected and a pending change is shown', ($r['json']['asset']['status'] ?? '') === 'online' && $statusPending !== null && ($statusPending['scannedValue'] ?? '') === 'offline' && ($statusPending['source'] ?? '') === 'network', 'body ' . substr($r['body'], 0, 400));
-    $r = req('POST', '/api/assets/' . $switchId . '/pending-changes/status/accept', [], $adminJar);
-    check('accepting the pending change updates the status', $r['status'] === 200 && ($r['json']['asset']['status'] ?? '') === 'offline' && ($r['json']['pendingChanges'] ?? [1]) === []);
-    // LLDP report: local device .2 talks to a TP-Link EAP on port GE1/0/5.
-    $r = req('POST', '/api/agent/results', [
-        'agentVersion' => '1.0.0', 'sentAt' => gmdate('c'), 'checks' => [],
-        'lldp' => [[
-            'host' => '10.20.30.2',
-            'links' => [['localPort' => 'GE1/0/5', 'neighbor' => 'EAP670-Lobby', 'neighborPort' => 'eth0', 'capabilities' => ['WLAN access point']]],
-            'neighbors' => [[
-                'localPortNum' => 5, 'localPort' => 'GE1/0/5', 'chassisId' => 'aa:bb:cc:dd:ee:ff', 'portId' => 'eth0', 'portDesc' => 'eth0',
-                'systemName' => 'EAP670-Lobby', 'systemDesc' => 'TP-Link EAP670 v1.0', 'capabilities' => ['WLAN access point'],
-                'managementAddresses' => ['10.20.30.9'],
-            ]],
-        ]],
-    ], null, ['X-Site-Key' => $siteKey]);
-    check('agent LLDP report is accepted', $r['status'] === 200 && ($r['json']['lldpLinks'] ?? 0) === 1 && ($r['json']['neighborsAdded'] ?? 0) === 1, 'body ' . $r['body']);
-    $r = req('GET', '/api/assets/' . $switchId, null, $adminJar);
-    $links = $r['json']['asset']['lldpLinks'] ?? [];
-    check('local asset has the LLDP link and note', count($links) === 1 && ($links[0]['localPort'] ?? '') === 'GE1/0/5' && ($links[0]['neighbor'] ?? '') === 'EAP670-Lobby' && str_contains($r['json']['asset']['notes'] ?? '', 'LLDP: GE1/0/5 → EAP670-Lobby (eth0) · WLAN access point') && in_array('lldp', $r['json']['asset']['sources'] ?? [], true), 'links ' . json_encode($links));
-    $r = req('GET', '/api/assets?search=EAP670-Lobby', null, $adminJar);
-    $neighbor = $r['json']['items'][0] ?? null;
-    check('neighbor asset is created from LLDP data', is_array($neighbor) && ($neighbor['hostname'] ?? '') === 'EAP670-Lobby' && ($neighbor['type'] ?? '') === 'access_point' && ($neighbor['ip'] ?? '') === '10.20.30.9' && ($neighbor['mac'] ?? '') === 'AA:BB:CC:DD:EE:FF' && ($neighbor['manufacturer'] ?? '') === 'TP-Link' && count($neighbor['lldpLinks'] ?? []) === 1 && ($neighbor['lldpLinks'][0]['neighbor'] ?? '') === 'site-switch', 'neighbor ' . json_encode($neighbor, JSON_UNESCAPED_SLASHES));
+    check('agents list shows command results and sync status', $siteItem !== null && ($siteItem['syncStatus']['ok'] ?? false) === true && ($siteItem['syncStatus']['localSiteName'] ?? '') === 'Denver local' && ($siteItem['syncStatus']['assetCount'] ?? -1) === 0 && ($commandsById[$pingCmdId]['status'] ?? '') === 'completed' && ($commandsById[$pingCmdId]['result'] ?? '') === '10.20.30.2 online' && ($commandsById[$checkCmdId]['status'] ?? '') === 'failed' && ($commandsById[$checkCmdId]['error'] ?? '') === 'No assets to check' && ($queueCmd['id'] ?? '') === $otherCmdId && ($queueCmd['status'] ?? '') === 'queued', 'body ' . substr($r['body'], 0, 600));
+    $r = req('POST', '/api/site-sync/results', ['commandResults' => [['id' => $otherCmdId, 'ok' => true, 'message' => 'stolen']]], null, ['X-Site-Key' => $siteKey]);
+    check('results for another site command are ignored', $r['status'] === 200 && ($r['json']['updated'] ?? -1) === 0);
+    $r = req('DELETE', '/api/site-commands/' . $otherCmdId, null, $adminJar);
+    check('cancel a queued command', $r['status'] === 200);
+    $r = req('DELETE', '/api/site-commands/' . $pingCmdId, null, $adminJar);
+    check('delivered command cannot be cancelled', $r['status'] === 404);
     $r = req('DELETE', '/api/sites/' . $siteId . '/agent-key', null, $adminJar);
     check('revoke site key', $r['status'] === 200);
-    $r = req('GET', '/api/agent/config', null, null, ['X-Site-Key' => $siteKey]);
+    $r = req('POST', '/api/site-sync', ['agentVersion' => '1.0.0', 'assets' => [], 'commandResults' => []], null, ['X-Site-Key' => $siteKey]);
     check('revoked site key is rejected', $r['status'] === 401);
 
     echo "\nWebsite monitors\n";
@@ -622,7 +654,7 @@ try {
     $r = req('POST', '/api/assets/' . $assetId . '/power', ['action' => 'restart'], $adminJar);
     check('asset power action returns 501 JSON', $r['status'] === 501);
     $r = req('POST', '/api/assets/' . $assetId . '/check-status', [], $adminJar);
-    check('asset check-status explains the site agent runs checks', $r['status'] === 200 && ($r['json']['checked'] ?? true) === false && ($r['json']['asset']['id'] ?? '') === $assetId && str_contains($r['json']['error'] ?? '', 'site agent'));
+    check('asset check-status points to the site app and remote commands', $r['status'] === 200 && ($r['json']['checked'] ?? true) === false && ($r['json']['asset']['id'] ?? '') === $assetId && str_contains($r['json']['error'] ?? '', 'Node app or portable app') && str_contains($r['json']['error'] ?? '', 'Remote sites'));
     $r = req('GET', '/api/assets/' . $assetId . '/device-image', null, $adminJar);
     check('device image returns the matching product photo', $r['status'] === 200 && ($r['json']['image']['url'] ?? '') === 'https://images.example.com/dell-poweredge-r650.jpg' && str_contains($r['json']['image']['title'] ?? '', 'PowerEdge R650') && ($r['json']['image']['license'] ?? '') === 'cc-by-sa' && ($r['json']['image']['author'] ?? '') === 'Test User' && ($r['json']['image']['sourceUrl'] ?? '') === 'https://commons.example.com/wiki/Dell_PowerEdge_R650', 'body ' . $r['body']);
     $r = req('GET', '/api/assets/' . $assetId . '/device-image', null, $adminJar);

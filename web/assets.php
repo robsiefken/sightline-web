@@ -953,7 +953,7 @@ function handle_asset_check_status(string $id): void
         'checked' => false,
         'reachable' => null,
         'replyMs' => null,
-        'error' => 'Status checks run from the site agent on the site network. Run the agent for this site.',
+        'error' => 'Status checks run from the Node app or portable app at the site. Open Settings → Remote sites here and queue a Check status command for this site, or run the check in the site app.',
     ] + asset_manual_state_from_row($row));
 }
 

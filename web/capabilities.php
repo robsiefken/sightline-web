@@ -41,6 +41,8 @@ function app_capabilities(): array
         'schedules' => false,
         'cloudSync' => false,
         'sharedContacts' => false,
+        // The web version receives sync from site apps and queues commands for them.
+        'siteSync' => false,
     ];
 }
 
