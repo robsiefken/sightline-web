@@ -16,7 +16,7 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low';
 export type DiscoverySource = 'snmp' | 'lldp' | 'ssh' | 'wmi' | 'cloud' | 'network' | 'manual';
 export type Protocol = 'snmp' | 'lldp' | 'ssh' | 'wmi' | 'cloud';
 export type WindowsPowerAction = 'logoff' | 'shutdown' | 'restart';
-export type ScanMode = 'live' | 'demo';
+export type ScanMode = 'live';
 
 export interface WmiRuntime {
   backend: 'windows' | 'impacket' | null;
@@ -206,7 +206,6 @@ export interface Asset {
   firstSeen: string;
   lastSeen: string;
   lastScanId: string | null;
-  isDemo: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -371,7 +370,6 @@ export interface Credential {
   username: string | null;
   summary: string;
   fields: Record<string, string>;
-  isDemo: boolean;
   lastUsedAt: string | null;
   lastTestStatus: 'ok' | 'failed' | null;
   lastTestMessage: string | null;
@@ -391,7 +389,6 @@ export interface CloudAccount {
   assetCount: number;
   lastSync: string | null;
   lastError: string | null;
-  isDemo: boolean;
   fields: Record<string, string>;
   createdAt: string;
 }
@@ -407,7 +404,6 @@ export interface Schedule {
   nextRun: string | null;
   lastRun: string | null;
   enabled: boolean;
-  isDemo: boolean;
   createdAt: string;
 }
 

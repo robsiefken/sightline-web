@@ -5,7 +5,6 @@
 export interface AssetProbeTarget {
   id: string;
   ip: string | null;
-  isDemo: boolean;
 }
 
 export interface PingProbeResult {
@@ -20,7 +19,7 @@ export interface TcpProbeResult {
   reachable: boolean | null;
 }
 
-export type ProbeSkipReason = 'demo' | 'no-ip';
+export type ProbeSkipReason = 'no-ip';
 
 export interface ReachabilityDecision {
   checked: boolean;
@@ -43,7 +42,6 @@ export async function checkAssetReachability(
   pingFn: PingFn,
   tcpFallbackFn: TcpFallbackFn,
 ): Promise<ReachabilityDecision> {
-  if (target.isDemo) return { checked: false, reachable: null, replyMs: null, reason: 'demo' };
   if (!target.ip) return { checked: false, reachable: null, replyMs: null, reason: 'no-ip' };
   const ping = await pingFn(target.ip);
   let reachable = ping.reachable;
