@@ -7,9 +7,9 @@ export type CredentialProtocol = 'snmp' | 'ssh' | 'wmi';
 export interface AppCapabilities {
   form: 'node' | 'php';
   scans: {
-    /** True when a live (non-demo) scan can run on this form. */
+    /** True when a live scan can run on this form. */
     live: boolean;
-    /** Protocols that can run in a live scan on this form. Demo scans can always use all protocols. */
+    /** Protocols that can run in a live scan on this form. */
     protocols: ScanProtocol[];
   };
   deviceImages: boolean;

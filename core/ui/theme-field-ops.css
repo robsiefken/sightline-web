@@ -562,7 +562,6 @@
 :root[data-theme="light"] .export-option__icon--csv { background: var(--ok-bg); color: var(--ok); }
 :root[data-theme="light"] .mode-chip,
 :root[data-theme="light"] .data-table .scan-pill { background: var(--chip); color: var(--ink-2); }
-:root[data-theme="light"] .mode-chip--demo { background: var(--warn-bg); color: var(--warn); }
 :root[data-theme="light"] .role-chip,
 :root[data-theme="light"] .perm-chip,
 :root[data-theme="light"] .tag-chip { background: var(--chip); color: var(--ink-2); border-color: var(--line); }

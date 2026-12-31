@@ -9,7 +9,6 @@ export interface ScanPrefill {
   profile?: string;
   protocols?: ('snmp' | 'lldp' | 'wmi' | 'ssh')[];
   credentialIds?: string[];
-  mode?: 'live' | 'demo';
   name?: string;
 }
 

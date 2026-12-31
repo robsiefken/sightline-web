@@ -1127,7 +1127,6 @@ code { font-family: var(--font-mono); font-size: 0.9em; background: #eeeae0; bor
 .history-name strong { font-size: 12.5px; font-weight: 650; line-height: 1.35; }
 .history-name small { font-family: var(--font-mono); font-size: 8.5px; color: var(--muted-2); }
 .mode-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 6px; background: #eeebe2; color: #4b463e; font-family: var(--font-mono); font-size: 9px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
-.mode-chip--demo { background: var(--warn-bg); color: #95580b; }
 .proto-row { display: flex; gap: 3px; flex-wrap: wrap; }
 .proto-chip { padding: 3px 5px; border-radius: 5px; background: #edf0f3; color: #4b5968; font-family: var(--font-mono); font-size: 8.3px; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
 .proto-chip--snmp { background: #e0f4f0; color: #0b7468; }
@@ -2138,7 +2137,6 @@ code { background: var(--chip); color: var(--ink-2); }
 .activity-row__icon--discovery, .trail-scan__icon { background: rgba(184, 255, 92, 0.12); color: #b8ff5c; }
 .export-option__icon--csv { background: var(--ok-bg); color: var(--ok); }
 .mode-chip, .data-table .scan-pill { background: var(--chip); color: var(--ink-2); }
-.mode-chip--demo { background: var(--warn-bg); color: var(--warn); }
 .role-chip, .perm-chip, .tag-chip { background: var(--chip); color: var(--ink-2); border: 1px solid var(--line); }
 .data-table .scan-pill--completed { background: var(--ok-bg); color: var(--ok); }
 .data-table .scan-pill--running { background: var(--warn-bg); color: var(--warn); }

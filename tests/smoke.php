@@ -383,10 +383,26 @@ try {
     $r = req('GET', '/api/export/assets.json', null, $adminJar);
     check('JSON export has count and assets', $r['status'] === 200 && ($r['json']['count'] ?? 0) === 1 && ($r['json']['assets'][0]['hostname'] ?? '') === 'web-01');
 
-    echo "\nDemo scan, findings and overview\n";
+    echo "\nScans, findings and overview\n";
+    $seededIds = [];
+    foreach ([
+        ['hostname' => 'smoke-sw-01', 'ip' => '192.168.50.20', 'type' => 'switch', 'status' => 'online', 'criticality' => 'high', 'manufacturer' => 'TP-Link', 'model' => 'TL-SG3428'],
+        ['hostname' => 'smoke-printer-01', 'ip' => '192.168.50.21', 'type' => 'printer', 'status' => 'warning', 'criticality' => 'low', 'manufacturer' => 'HP', 'model' => 'LaserJet Pro M404dn'],
+        ['hostname' => 'smoke-pc-01', 'ip' => '192.168.50.22', 'type' => 'workstation', 'status' => 'online', 'criticality' => 'medium', 'manufacturer' => 'Dell', 'model' => 'OptiPlex 7010'],
+    ] as $seedAsset) {
+        $r = req('POST', '/api/assets', $seedAsset, $adminJar);
+        check('seed scan asset ' . $seedAsset['hostname'], $r['status'] === 201, 'status ' . $r['status'] . ' ' . $r['body']);
+        $seededIds[$seedAsset['hostname']] = $r['json']['asset']['id'] ?? '';
+    }
+    $stamp = gmdate('Y-m-d\TH:i:s') . '.000Z';
+    $pdo->exec("UPDATE assets SET sources = '[\"snmp\",\"network\"]' WHERE hostname IN ('smoke-sw-01', 'smoke-printer-01')");
+    $pdo->exec("UPDATE assets SET sources = '[\"network\"]' WHERE hostname = 'smoke-pc-01'");
+    $scanId = 'scan_smoke_' . bin2hex(random_bytes(4));
+    $pdo->prepare('INSERT INTO scans (id, name, target, profile, mode, protocols, credential_ids, status, progress, phase, discovered, updated, failed, started_at, completed_at, duration_ms, logs, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$scanId, 'Smoke range scan', '192.168.50.0/24', 'quick', 'live', '["ssh"]', '[]', 'completed', 100, 'Completed', 3, 0, 0, $stamp, $stamp, 900, '[]', null, $stamp]);
+    $findingId = 'fnd_smoke_' . bin2hex(random_bytes(4));
+    $pdo->prepare('INSERT INTO findings (id, asset_id, title, description, severity, category, remediation, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$findingId, $seededIds['smoke-printer-01'] ?? '', 'Smoke: printer supply is low', 'Smoke test finding.', 'medium', 'Printer health', 'Replace the toner cartridge.', 'open', $stamp]);
     $r = req('POST', '/api/scans', ['target' => '192.168.50.10', 'mode' => 'demo', 'profile' => 'quick'], $adminJar);
-    check('demo scan completes and finds demo assets', $r['status'] === 201 && ($r['json']['scan']['status'] ?? '') === 'completed' && ($r['json']['scan']['discovered'] ?? 0) === 3 && count($r['json']['scan']['logs'] ?? []) >= 2, 'status ' . $r['status'] . ' ' . $r['body']);
-    $scanId = $r['json']['scan']['id'] ?? '';
+    check('demo scan mode is rejected', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'Demo lab has been removed'), 'status ' . $r['status'] . ' ' . $r['body']);
     $r = req('GET', '/api/scans', null, $adminJar);
     check('scan list returns items and active', $r['status'] === 200 && count($r['json']['items'] ?? []) === 1 && ($r['json']['active'] ?? null) === []);
     $r = req('GET', '/api/scans/' . $scanId, null, $adminJar);
@@ -400,7 +416,7 @@ try {
     $r = req('POST', '/api/scans', ['target' => '192.168.1.0/24', 'mode' => 'live', 'profile' => 'custom', 'protocols' => ['ssh']], $adminJar);
     check('live SSH scan needs an SSH credential profile', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'SSH credential'));
     $r = req('GET', '/api/findings', null, $adminJar);
-    check('findings list includes the demo finding', $r['status'] === 200 && ($r['json']['summary']['open'] ?? 0) === 1 && count($r['json']['items'] ?? []) === 1 && ($r['json']['items'][0]['assetHostname'] ?? '') !== '');
+    check('findings list includes the open finding', $r['status'] === 200 && ($r['json']['summary']['open'] ?? 0) === 1 && count($r['json']['items'] ?? []) === 1 && ($r['json']['items'][0]['assetHostname'] ?? '') !== '');
     $findingId = $r['json']['items'][0]['id'] ?? '';
     $r = req('PATCH', '/api/findings/' . $findingId, ['status' => 'resolved'], $adminJar);
     check('finding can be resolved', $r['status'] === 200 && ($r['json']['finding']['status'] ?? '') === 'resolved' && ($r['json']['finding']['resolvedAt'] ?? null) !== null);

@@ -163,7 +163,7 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
     if (scan.status === 'failed') {
       toast(scan.error || 'The scan could not start.', 'error');
     } else {
-      toast(scan.mode === 'demo' ? 'Demo scan started — results are simulated.' : 'Live scan started.', 'success');
+      toast('Live scan started.', 'success');
     }
     navigate(`/discovery?scan=${scan.id}`);
   }, [bumpRefresh, navigate, toast]);

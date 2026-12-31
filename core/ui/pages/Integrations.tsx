@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Activity, Check, CheckCircle2, Cloud, Eye, FlaskConical, KeyRound, Lock, Monitor, Network, Plus, Radar,
+  Activity, Check, CheckCircle2, Cloud, Eye, KeyRound, Lock, Monitor, Network, Plus, Radar,
   RefreshCw, ShieldCheck, Terminal, Trash2, TriangleAlert, XCircle,
 } from 'lucide-react';
 import { isPrivateIp, isValidHostname, isValidHostTarget } from '../../model/network';
@@ -136,7 +136,6 @@ export function Integrations() {
   }
 
   const wmiRuntime = runtime?.wmi;
-  const realCount = credentials.filter((c) => !c.isDemo).length;
 
   if (loading && !credentials.length) return <PageSkeleton rows={3} />;
 
@@ -165,9 +164,8 @@ export function Integrations() {
 
       <div className="integration-summary">
         <div className="integration-summary__item"><KeyRound size={16} /><span><b>{credentials.length}</b> credential profiles</span></div>
-        <div className="integration-summary__item"><Cloud size={16} /><span><b>{clouds.filter((c) => !c.isDemo).length}</b> live cloud account{clouds.filter((c) => !c.isDemo).length === 1 ? '' : 's'}</span></div>
+        <div className="integration-summary__item"><Cloud size={16} /><span><b>{clouds.length}</b> live cloud account{clouds.length === 1 ? '' : 's'}</span></div>
         <div className="integration-summary__item"><Lock size={16} /><span>All secrets encrypted with AES-256-GCM at rest</span></div>
-        {realCount === 0 && credentials.some((c) => c.isDemo) && <span className="pill pill--amber"><FlaskConical size={12} /> Sample profiles only — add a real profile for live devices</span>}
       </div>
 
       <section>
@@ -181,7 +179,6 @@ export function Integrations() {
           {PROTOCOL_CARDS.map((card) => {
             const Icon = card.icon;
             const items = credentials.filter((c) => c.protocol === card.key);
-            const hasReal = items.some((c) => !c.isDemo);
             const wmiNeedsTransport = card.key === 'wmi' && !!wmiRuntime && !wmiRuntime.backend;
             return (
               <article className="card collector-card" key={card.key}>
@@ -191,8 +188,8 @@ export function Integrations() {
                     <h3>{card.name}</h3>
                     <span>{card.kicker}</span>
                   </div>
-                  <span className={cx('pill', wmiNeedsTransport ? 'pill--amber' : hasReal ? 'pill--ok' : items.length ? 'pill--amber' : 'pill--neutral')}>
-                    {wmiNeedsTransport ? 'Needs transport' : hasReal ? 'Ready' : items.length ? 'Sample only' : 'Needs profile'}
+                  <span className={cx('pill', wmiNeedsTransport ? 'pill--amber' : items.length ? 'pill--ok' : 'pill--neutral')}>
+                    {wmiNeedsTransport ? 'Needs transport' : items.length ? 'Ready' : 'Needs profile'}
                   </span>
                 </div>
                 <p className="collector-card__desc">{card.desc}</p>
@@ -226,9 +223,8 @@ export function Integrations() {
                       <div className="cred-row__main">
                         <div className="cred-row__name">
                           <strong>{cred.name}</strong>
-                          {cred.isDemo && <span className="mini-tag mini-tag--amber">Sample</span>}
-                          {!cred.isDemo && cred.lastTestStatus === 'ok' && <span className="mini-tag mini-tag--ok"><Check size={10} /> Tested</span>}
-                          {!cred.isDemo && cred.lastTestStatus === 'failed' && <span className="mini-tag mini-tag--danger">Test failed</span>}
+                          {cred.lastTestStatus === 'ok' && <span className="mini-tag mini-tag--ok"><Check size={10} /> Tested</span>}
+                          {cred.lastTestStatus === 'failed' && <span className="mini-tag mini-tag--danger">Test failed</span>}
                         </div>
                         <span className="cred-row__summary">{cred.summary}</span>
                         <span className="cred-row__meta">
@@ -239,7 +235,7 @@ export function Integrations() {
                       </div>
                       {canManage && (
                         <div className="cred-row__actions">
-                          {!cred.isDemo && (canTestCredential(cred)
+                          {(canTestCredential(cred)
                             ? <button type="button" className="btn btn--ghost btn--xs" onClick={() => setTestCred(cred)}><Activity size={13} /> Test</button>
                             : <span className="mini-tag mini-tag--amber" title="Credential tests for this protocol run in the Node app or portable app">Test in Node app</span>)}
                           <button type="button" className="icon-btn icon-btn--sm" onClick={() => { setDeleteError(null); setDeleteTarget({ kind: 'credential', cred }); }} disabled={deletingId === cred.id} aria-label={`Delete ${cred.name}`}>{deletingId === cred.id ? <Spinner size={13} /> : <Trash2 size={14} />}</button>
@@ -300,8 +296,8 @@ export function Integrations() {
                       <h3>{account.name}</h3>
                       <span>{meta.name} <span className="cloud-card__id mono">· {account.accountId.length > 28 ? `${account.accountId.slice(0, 26)}…` : account.accountId}</span></span>
                     </div>
-                    <span className={cx('pill', account.isDemo ? 'pill--amber' : account.status === 'error' ? 'pill--danger' : account.status === 'syncing' ? 'pill--info' : account.status === 'saved' ? 'pill--neutral' : 'pill--ok')}>
-                      {syncing ? <><Spinner size={11} /> Syncing</> : account.status === 'error' ? <><XCircle size={12} /> Sync error</> : account.isDemo ? <><FlaskConical size={12} /> Sample</> : account.status === 'saved' ? <>Saved only</> : <><span className="pulse-dot" /> Connected</>}
+                    <span className={cx('pill', account.status === 'error' ? 'pill--danger' : account.status === 'syncing' ? 'pill--info' : account.status === 'saved' ? 'pill--neutral' : 'pill--ok')}>
+                      {syncing ? <><Spinner size={11} /> Syncing</> : account.status === 'error' ? <><XCircle size={12} /> Sync error</> : account.status === 'saved' ? <>Saved only</> : <><span className="pulse-dot" /> Connected</>}
                     </span>
                   </div>
 
@@ -316,9 +312,6 @@ export function Integrations() {
                   {account.lastError && account.status === 'error' && (
                     <div className="cloud-card__error"><TriangleAlert size={14} /><span>{account.lastError}</span></div>
                   )}
-                  {account.isDemo && (
-                    <div className="cloud-card__sample"><FlaskConical size={14} /><span>Sample account. Add a real account to sync live inventory.</span></div>
-                  )}
 
                   <div className="cloud-card__stats">
                     <div><span className="micro-label">In inventory</span><strong>{account.assetCount}</strong><small>asset{account.assetCount === 1 ? '' : 's'}</small></div>
@@ -329,7 +322,7 @@ export function Integrations() {
                   {canManage && (
                     <div className="cloud-card__foot">
                       {capabilities.cloudSync && (
-                        <button type="button" className="btn btn--secondary btn--sm" disabled={account.isDemo || syncing} onClick={() => syncCloud(account)} title={account.isDemo ? 'Sample accounts cannot be synced. Add a real account with read-only credentials.' : 'Pull fresh inventory from this provider'}>
+                        <button type="button" className="btn btn--secondary btn--sm" disabled={syncing} onClick={() => syncCloud(account)} title="Pull fresh inventory from this provider">
                           {syncing ? <Spinner size={13} /> : <RefreshCw size={14} />} {syncing ? 'Syncing…' : 'Sync now'}
                         </button>
                       )}

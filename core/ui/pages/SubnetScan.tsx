@@ -101,7 +101,7 @@ export function SubnetScan() {
 
   useEffect(() => {
     apiGet<{ items: Credential[] }>('/api/credentials')
-      .then((res) => setCredentials(res.items.filter((cred) => !cred.isDemo && (cred.protocol === 'snmp' || cred.protocol === 'ssh'))))
+      .then((res) => setCredentials(res.items.filter((cred) => cred.protocol === 'snmp' || cred.protocol === 'ssh')))
       .catch(() => setCredentials([]));
   }, []);
 

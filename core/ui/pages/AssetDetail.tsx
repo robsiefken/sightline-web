@@ -567,7 +567,7 @@ export function AssetDetail() {
 
   const timeline = [
     ...activity.map((a) => ({ at: a.createdAt, title: a.title, detail: a.detail, kind: a.type })),
-    { at: asset.lastSeen, title: 'Last seen in inventory', detail: lastScan ? `${lastScan.name} · ${lastScan.mode === 'demo' ? 'demo lab' : 'live scan'}` : 'Inventory refresh', kind: 'scan' },
+    { at: asset.lastSeen, title: 'Last seen in inventory', detail: lastScan ? `${lastScan.name} · live scan` : 'Inventory refresh', kind: 'scan' },
     { at: asset.firstSeen, title: 'First discovered', detail: `Seen via ${asset.sources.map((s) => s.toUpperCase()).join(', ')}`, kind: 'discovery' },
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 7);
 
@@ -579,7 +579,7 @@ export function AssetDetail() {
   };
   const canEditAll = can('inventory.manage') && can('users.manage');
   const canViewPowerProfiles = can('integrations.view') || can('integrations.manage') || can('discovery.run');
-  const showPowerActions = isWindowsAsset && !asset.isDemo && can('inventory.manage') && capabilities.windowsActions.power;
+  const showPowerActions = isWindowsAsset && can('inventory.manage') && capabilities.windowsActions.power;
   const showDeviceImage = !!deviceImage && !deviceImageFailed;
   const deviceImageAlt = [asset.manufacturer, asset.model].filter(Boolean).join(' ');
   const deviceImageLicense = deviceImage ? formatImageLicense(deviceImage) : null;
@@ -593,7 +593,7 @@ export function AssetDetail() {
     if (!canViewPowerProfiles) return;
     setPowerProfilesLoading(true);
     apiGet<{ items: Credential[] }>('/api/credentials')
-      .then((res) => setPowerProfiles(res.items.filter((item) => item.protocol === 'wmi' && !item.isDemo)))
+      .then((res) => setPowerProfiles(res.items.filter((item) => item.protocol === 'wmi')))
       .catch(() => setPowerProfiles([]))
       .finally(() => {
         setPowerProfilesLoading(false);
@@ -649,7 +649,6 @@ export function AssetDetail() {
                   <RefreshCw size={12} /> Restart {pendingRestart.level === 'required' ? 'required' : 'optional'}
                 </span>
               )}
-              {asset.isDemo && <span className="pill pill--neutral">Sample data</span>}
               {asset.cloudProvider && <span className="pill pill--cloud"><Cloud size={12} /> {asset.cloudProvider.toUpperCase()}</span>}
             </div>
             <h1>{asset.hostname}</h1>
@@ -690,7 +689,7 @@ export function AssetDetail() {
             </>
           )}
           {can('discovery.run') && !asset.cloudProvider && rescanTarget && (
-            <button type="button" className="btn btn--lime" onClick={() => openScan({ target: rescanTarget, profile: 'deep', ...rescanDefaults, mode: 'live', name: `${asset.hostname} — targeted scan` })}>
+            <button type="button" className="btn btn--lime" onClick={() => openScan({ target: rescanTarget, profile: 'deep', ...rescanDefaults, name: `${asset.hostname} — targeted scan` })}>
               <Radar size={16} /> Scan this asset
             </button>
           )}
@@ -1381,7 +1380,7 @@ export function AssetDetail() {
             {lastScan && (
               <Link to={`/discovery?scan=${lastScan.id}`} className="trail-scan">
                 <span className="trail-scan__icon"><ScanSearch size={16} /></span>
-                <span><strong>{lastScan.name}</strong><small>{lastScan.mode === 'demo' ? 'Demo lab' : 'Live scan'} · {formatDuration(lastScan.durationMs)} · {formatDate(lastScan.completedAt ?? lastScan.startedAt)}</small></span>
+                <span><strong>{lastScan.name}</strong><small>Live scan · {formatDuration(lastScan.durationMs)} · {formatDate(lastScan.completedAt ?? lastScan.startedAt)}</small></span>
                 <ChevronRight size={15} />
               </Link>
             )}

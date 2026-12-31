@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FlaskConical, KeyRound, Monitor, Network, Radar, Share2, ShieldCheck, Terminal } from 'lucide-react';
+import { KeyRound, Monitor, Network, Radar, Share2, ShieldCheck, Terminal } from 'lucide-react';
 import type { Scan } from '../../model/types';
 import { apiGet, apiPost, hostCountHint, isPrivateTarget, scanTargetHint, type CredentialsResponse } from '../lib/api';
 import { useCapabilities, type ScanPrefill } from '../lib/app-context';
@@ -43,12 +43,10 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
   const requestedProfileProtocols = SCAN_PROFILES.find((p) => p.key === initialProfile)?.protocols ?? DEFAULT_SCAN_PROTOCOLS;
   const hasPrefillProtocols = prefillProtocols.length > 0;
   const initialProtocols = hasPrefillProtocols ? prefillProtocols : requestedProfileProtocols;
-  const initialMode = prefill?.mode ?? 'live';
   const [name, setName] = useState(prefill?.name ?? '');
-  const [mode, setMode] = useState<'live' | 'demo'>(initialMode);
   const [target, setTarget] = useState(prefill?.target ?? '');
   const [profile, setProfile] = useState(initialProfile);
-  const [protocols, setProtocols] = useState<CollectorProtocol[]>(() => (initialMode === 'live' ? initialProtocols.filter((p) => liveProtocols.includes(p)) : initialProtocols));
+  const [protocols, setProtocols] = useState<CollectorProtocol[]>(() => initialProtocols.filter((p) => liveProtocols.includes(p)));
   const [credentials, setCredentials] = useState<CredentialsResponse['items']>([]);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +68,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
       apiGet<{ items: Scan[] }>('/api/scans').catch(() => ({ items: [] as Scan[] })),
     ]).then(([credRes, scanRes]) => {
       if (!active) return;
-      const live = credRes.items.filter((item) => !item.isDemo);
+      const live = credRes.items;
       setCredentials(live);
       const hasCredentialPrefill = prefill?.credentialIds !== undefined || prefill?.protocols !== undefined;
       if (hasCredentialPrefill) {
@@ -87,24 +85,14 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
   const activeProfile = SCAN_PROFILES.find((p) => p.key === profile) ?? SCAN_PROFILES[1];
   const credentialProtocols = Array.from(new Set(protocols.map((p) => (p === 'lldp' ? 'snmp' : p) as CollectorProtocol)));
 
-  function changeMode(next: 'live' | 'demo') {
-    setMode(next);
-    setError(null);
-    if (next === 'live') setProtocols((prev) => prev.filter((p) => liveProtocols.includes(p)));
-  }
-
-  function protocolAllowed(key: CollectorProtocol): boolean {
-    return mode !== 'live' || liveProtocols.includes(key);
-  }
-
   function pickProfile(key: string) {
     setProfile(key);
     const found = SCAN_PROFILES.find((p) => p.key === key);
-    if (found && key !== 'custom') setProtocols(mode === 'live' ? found.protocols.filter((p) => liveProtocols.includes(p)) : found.protocols);
+    if (found && key !== 'custom') setProtocols(found.protocols.filter((p) => liveProtocols.includes(p)));
   }
 
   function toggleProtocol(key: CollectorProtocol) {
-    if (!protocolAllowed(key)) return;
+    if (!liveProtocols.includes(key)) return;
     let nextProtocols = toggleCollectorProtocol(protocols, key);
     // LLDP neighbor tables are read over SNMP, so keep SNMP selected with LLDP.
     if (nextProtocols.includes('lldp') && !nextProtocols.includes('snmp')) {
@@ -121,14 +109,12 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
     if (!target.trim()) { showError('Enter a target IP address, hostname, range or CIDR block.'); return; }
     if (hint.error) { showError(hint.error); return; }
     if (!protocols.length) { showError('Select at least one collection protocol.'); return; }
-    if (mode === 'live') {
-      if (!liveAvailable) { showError('Live scans are not available on this form. Switch to Demo lab, or use the Node app or portable app.'); return; }
-      const blocked = protocols.filter((p) => !liveProtocols.includes(p));
-      if (blocked.length) { showError(`${blocked.map((p) => p.toUpperCase()).join(', ')} ${blocked.length === 1 ? 'is' : 'are'} not available for live scans on this form. Use the Node app or portable app, or switch to Demo lab.`); return; }
-      if (capabilities.form === 'php' && protocols.includes('ssh') && !selected.ssh) { showError('Select an SSH credential profile for a live SSH scan.'); return; }
-    }
-    if (mode === 'live' && !hint.hostname && !isPrivateTarget(target)) {
-      showError('Live scans only target private networks (10/8, 172.16/12, 192.168/16, loopback or link-local). Switch to Demo lab to simulate another address.');
+    if (!liveAvailable) { showError('Live scans are not available on this form. Use the Node app or portable app.'); return; }
+    const blocked = protocols.filter((p) => !liveProtocols.includes(p));
+    if (blocked.length) { showError(`${blocked.map((p) => p.toUpperCase()).join(', ')} ${blocked.length === 1 ? 'is' : 'are'} not available for live scans on this form. Use the Node app or portable app.`); return; }
+    if (capabilities.form === 'php' && protocols.includes('ssh') && !selected.ssh) { showError('Select an SSH credential profile for a live SSH scan.'); return; }
+    if (!hint.hostname && !isPrivateTarget(target)) {
+      showError('Live scans only target private networks (10/8, 172.16/12, 192.168/16, loopback or link-local).');
       return;
     }
     setSubmitting(true);
@@ -138,7 +124,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
         name: name.trim() || undefined,
         target: target.trim(),
         profile,
-        mode,
+        mode: 'live',
         protocols,
         credentialIds,
       });
@@ -161,32 +147,9 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
     >
       <form ref={formRef} onSubmit={submit} className="scan-form">
         {error && <InlineNotice tone="error">{error}</InlineNotice>}
-        <div className="mode-switch" role="radiogroup" aria-label="Discovery mode">
-          <button type="button" role="radio" aria-checked={mode === 'live'} className={cx('mode-option', mode === 'live' && 'mode-option--active')} onClick={() => changeMode('live')}>
-            <span className="mode-option__icon"><Radar size={18} /></span>
-            <span>
-              <strong>Live network</strong>
-              <small>Sends read-only probes to hosts on your LAN.</small>
-            </span>
-            <span className="mode-option__check" aria-hidden="true" />
-          </button>
-          <button type="button" role="radio" aria-checked={mode === 'demo'} className={cx('mode-option', mode === 'demo' && 'mode-option--active')} onClick={() => changeMode('demo')}>
-            <span className="mode-option__icon"><FlaskConical size={18} /></span>
-            <span>
-              <strong>Demo lab</strong>
-              <small>Simulates a scan and adds sample assets. Sends no packets.</small>
-            </span>
-            <span className="mode-option__check" aria-hidden="true" />
-          </button>
-        </div>
-
-        {mode === 'demo' ? (
-          <InlineNotice tone="warn" icon={<FlaskConical size={16} />}>
-            Demo lab is for exploring Sightline. Results are synthetic and tagged <code>demo-lab</code>. No credentials are used and nothing is sent to the target.
-          </InlineNotice>
-        ) : !liveAvailable ? (
+        {!liveAvailable ? (
           <InlineNotice tone="warn" icon={<ShieldCheck size={16} />}>
-            Live scans are not available on this form. Switch to Demo lab to preview with sample assets, or use the Node app or portable app for live scans.
+            Live scans are not available on this form. Use the Node app or portable app for live scans.
           </InlineNotice>
         ) : capabilities.form === 'php' ? (
           <InlineNotice tone="neutral" icon={<ShieldCheck size={16} />}>
@@ -200,7 +163,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
 
         <div className="form-grid form-grid--2">
           <Field label="Scan name" hint="Optional. A clear name makes history easier to read.">
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={mode === 'demo' ? 'e.g. Lab range — demo' : 'e.g. HQ user subnet — nightly'} maxLength={80} />
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. HQ user subnet — nightly" maxLength={80} />
           </Field>
           <Field label="Profile" hint={activeProfile.desc}>
             <select className="select" value={profile} onChange={(e) => pickProfile(e.target.value)}>
@@ -228,8 +191,8 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
             />
           </div>
         </Field>
-        {mode === 'live' && target && !hint.error && !hint.hostname && !isPrivateTarget(target) && (
-          <InlineNotice tone="error">Live scans are limited to private IPv4 networks. Use Demo lab mode to simulate public addresses.</InlineNotice>
+        {target && !hint.error && !hint.hostname && !isPrivateTarget(target) && (
+          <InlineNotice tone="error">Live scans are limited to private IPv4 networks.</InlineNotice>
         )}
 
         <div className="field">
@@ -237,7 +200,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
           <div className="protocol-grid">
             {PROTOCOL_META.map(({ key, label, desc, icon: Icon }) => {
               const active = protocols.includes(key);
-              const available = mode !== 'live' || liveProtocols.includes(key);
+              const available = liveProtocols.includes(key);
               return (
                 <button
                   type="button"
@@ -259,7 +222,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
           {!protocols.length && <span className="field__error">Select at least one protocol.</span>}
         </div>
 
-        {mode === 'live' && protocols.length > 0 && (
+        {protocols.length > 0 && (
           <div className="cred-picker">
             <div className="cred-picker__head">
               <span><KeyRound size={14} /> Credential profiles</span>
@@ -284,8 +247,8 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
 
         <div className="scan-form__actions">
           <button type="button" className="btn btn--ghost" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn--primary" disabled={submitting || (mode === 'live' && (!liveAvailable || protocols.some((p) => !liveProtocols.includes(p))))}>
-            {submitting ? <><Spinner size={15} /> Starting…</> : mode === 'demo' ? <><FlaskConical size={15} /> Run demo scan</> : <><Radar size={15} /> Start live scan</>}
+          <button type="submit" className="btn btn--primary" disabled={submitting || !liveAvailable || protocols.some((p) => !liveProtocols.includes(p))}>
+            {submitting ? <><Spinner size={15} /> Starting…</> : <><Radar size={15} /> Start live scan</>}
           </button>
         </div>
       </form>

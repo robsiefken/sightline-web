@@ -6,7 +6,7 @@
 //
 // Run:  php scripts/setup.php [--host 127.0.0.1] [--port 3306] [--name sightline]
 //                            [--user root] [--password ''] [--app-key <64 hex>]
-//                            [--base-url https://sightline.example.com] [--force] [--seed-demo]
+//                            [--base-url https://sightline.example.com] [--force]
 // Environment variables SIGHTLINE_DB_HOST, SIGHTLINE_DB_PORT, SIGHTLINE_DB_NAME,
 // SIGHTLINE_DB_USER, SIGHTLINE_DB_PASSWORD, SIGHTLINE_APP_KEY and SIGHTLINE_BASE_URL
 // are used as defaults when the matching option is not given.
@@ -26,7 +26,7 @@ if (!is_array($existing)) {
     $existing = [];
 }
 
-$options = getopt('', ['host:', 'port:', 'name:', 'user:', 'password:', 'app-key:', 'base-url:', 'force', 'seed-demo', 'help']);
+$options = getopt('', ['host:', 'port:', 'name:', 'user:', 'password:', 'app-key:', 'base-url:', 'force', 'help']);
 if ($options === false) {
     $options = [];
 }
@@ -41,7 +41,6 @@ if (isset($options['help'])) {
     echo "  --app-key <hex>      64 hex characters (default generated, or SIGHTLINE_APP_KEY)\n";
     echo "  --base-url <url>     Public site URL, used in docs and links (optional)\n";
     echo "  --force              Overwrite an existing config/config.php\n";
-    echo "  --seed-demo          Add two sample demo assets after setup\n";
     echo "  --help               Show this help\n\n";
     echo "Steps after setup:\n";
     echo "  1. Start the site: php -S 0.0.0.0:8080 -t public public/router.php\n";
@@ -95,7 +94,7 @@ echo "Sightline web setup\n";
 echo "===================\n";
 
 // Step 1: connect to the MySQL server.
-echo "[1/5] Connecting to MySQL at $host:$port as $user ... ";
+echo "[1/4] Connecting to MySQL at $host:$port as $user ... ";
 try {
     $pdo = new PDO("mysql:host=$host;port=$port;charset=utf8mb4", $user, $password, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -109,7 +108,7 @@ try {
 echo "OK\n";
 
 // Step 2: create the database and apply the schema.
-echo "[2/5] Creating database `$name` and tables ... ";
+echo "[2/4] Creating database `$name` and tables ... ";
 try {
     $pdo->exec("CREATE DATABASE IF NOT EXISTS `$name` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     $pdo->exec("USE `$name`");
@@ -142,7 +141,7 @@ try {
 }
 
 // Step 3: seed built-in roles (same defaults as core/model/auth.ts).
-echo "[3/5] Seeding roles, device types and categories ... ";
+echo "[3/4] Seeding roles, device types and categories ... ";
 try {
     $now = gmdate('Y-m-d\TH:i:s') . '.000Z';
     $allPermissions = ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view', 'integrations.manage', 'users.manage'];
@@ -174,6 +173,8 @@ try {
     foreach ($categories as [$id, $catName]) {
         $catStmt->execute([$id, $catName, $sort++, $now, $now]);
     }
+    require_once $root . '/web/setup_web.php';
+    web_setup_remove_demo_data($pdo);
     echo "OK (3 roles, 10 device types, 6 categories)\n";
 } catch (PDOException $e) {
     echo "FAIL\n";
@@ -181,7 +182,7 @@ try {
 }
 
 // Step 4: write config/config.php.
-echo "[4/5] Writing config/config.php ... ";
+echo "[4/4] Writing config/config.php ... ";
 if (is_file($configFile) && !isset($options['force']) && !isset($options['host']) && !isset($options['name'])) {
     echo "kept existing file (use --force to rewrite)\n";
 } else {
@@ -210,39 +211,6 @@ if (is_file($configFile) && !isset($options['force']) && !isset($options['host']
         setup_fail($e->getMessage());
     }
     echo "OK\n";
-}
-
-// Step 5: optional demo data.
-if (isset($options['seed-demo'])) {
-    echo "[5/5] Adding sample demo assets ... ";
-    try {
-        $pdo->exec("USE `$name`");
-        $now = gmdate('Y-m-d\TH:i:s') . '.000Z';
-        $existingDemo = (int) $pdo->query("SELECT COUNT(*) FROM assets WHERE is_demo = 1")->fetchColumn();
-        if ($existingDemo > 0) {
-            echo "skipped (demo assets already exist)\n";
-        } else {
-            $cols = 'id, hostname, ip, type, category_id, manufacturer, model, status, criticality, ip_configurations, installed_apps, memory_modules, shares, printers, lldp_links, open_ports, sources, tags, notes, manual_fields, pending_changes, first_seen, last_seen, is_demo, created_at, updated_at';
-            $placeholders = implode(', ', array_fill(0, 26, '?'));
-            $stmt = $pdo->prepare("INSERT INTO assets ($cols) VALUES ($placeholders)");
-            $demo = [
-                ['demo_sw_' . bin2hex(random_bytes(3)), 'DEMO-SW-01', '192.168.50.20', 'switch', 'network', 'TP-Link', 'TL-SG3428', 'online', 'high', '["snmp"]', 'Demo lab sample switch.'],
-                ['demo_pc_' . bin2hex(random_bytes(3)), 'DEMO-PC-01', '192.168.50.21', 'workstation', 'computers', 'Dell', 'OptiPlex 7010', 'online', 'medium', '["network"]', 'Demo lab sample workstation.'],
-            ];
-            foreach ($demo as [$id, $hostname, $ip, $type, $category, $manufacturer, $model, $status, $criticality, $sources, $notes]) {
-                $stmt->execute([
-                    $id, $hostname, $ip, $type, $category, $manufacturer, $model, $status, $criticality,
-                    '[]', '[]', '[]', '[]', '[]', '[]', '[]', $sources, '[]', $notes, '[]', '{}', $now, $now, 1, $now, $now,
-                ]);
-            }
-            echo "OK (2 demo assets)\n";
-        }
-    } catch (Throwable $e) {
-        echo "FAIL\n";
-        setup_fail('Demo data failed: ' . $e->getMessage());
-    }
-} else {
-    echo "[5/5] Sample data ... skipped (pass --seed-demo to add sample assets)\n";
 }
 
 echo "\nSetup complete.\n";

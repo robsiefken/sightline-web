@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  CalendarClock, CheckCircle2, ChevronRight, Clock, FlaskConical, History, Info, Play, Plus, Radar,
+  CalendarClock, CheckCircle2, ChevronRight, Clock, History, Info, Play, Plus, Radar,
   RefreshCw, ScanSearch, Share2, Trash2, TriangleAlert, XCircle,
 } from 'lucide-react';
 import type { Protocol, Scan, ScanCandidate, Schedule } from '../../model/types';
@@ -199,11 +199,7 @@ export function Discovery() {
 
   function rescan(scan: Scan) {
     const hint = hostCountHint(scan.target);
-    if (scan.mode === 'demo') {
-      openScan({ target: hint.count ? scan.target : undefined, profile: scan.profile, mode: 'demo', name: scan.name });
-    } else {
-      openScan({ target: hint.count ? scan.target : undefined, profile: scan.profile, mode: 'live', name: scan.name });
-    }
+    openScan({ target: hint.count ? scan.target : undefined, profile: scan.profile, name: scan.name });
   }
 
   async function toggleSchedule(schedule: Schedule) {
@@ -268,9 +264,7 @@ export function Discovery() {
                   <h2>{displayScan.name}</h2>
                   <div className="scan-console__meta">
                     <span className="mono">{displayScan.target}</span>
-                    <span className={cx('pill', displayScan.mode === 'demo' ? 'pill--amber' : 'pill--lime')}>
-                      {displayScan.mode === 'demo' ? <><FlaskConical size={12} /> Demo lab</> : <><Radar size={12} /> Live network</>}
-                    </span>
+                    <span className="pill pill--lime"><Radar size={12} /> Live network</span>
                     <span className="scan-console__proto">{displayScan.protocols.map((p) => p.toUpperCase()).join(' + ')}</span>
                   </div>
                 </div>
@@ -339,9 +333,9 @@ export function Discovery() {
             <>
               <div className="playbook-list">
                 {livePlaybooks.map((p) => (
-                  <button type="button" key={p.profile} className="playbook" onClick={() => openScan({ profile: p.profile, target: p.target, mode: 'live' })}>
+                  <button type="button" key={p.profile} className="playbook" onClick={() => openScan({ profile: p.profile, target: p.target })}>
                     <span className={cx('playbook__icon', `playbook__icon--${p.icon}`)}>
-                      {p.icon === 'win' ? <ScanSearch size={18} /> : p.icon === 'deep' ? <Radar size={18} /> : p.icon === 'lldp' ? <Share2 size={18} /> : <FlaskConical size={18} />}
+                      {p.icon === 'win' ? <ScanSearch size={18} /> : p.icon === 'lldp' ? <Share2 size={18} /> : <Radar size={18} />}
                     </span>
                     <span className="playbook__text">
                       <strong>{p.title}</strong>
@@ -358,7 +352,7 @@ export function Discovery() {
                 ) : (
                   <div className="quick-card__note"><Info size={14} /> Live playbooks send read-only probes. Windows scans use a temporary scanner service that removes itself.</div>
                 )}
-                {livePlaybooks.length === 0 && <div className="quick-card__note"><Info size={14} /> No live playbook is available on this form. Use New scan for a demo scan or an SSH scan.</div>}
+                {livePlaybooks.length === 0 && <div className="quick-card__note"><Info size={14} /> No live playbook is available on this form. Use New scan for an SSH scan.</div>}
                 <button type="button" className="btn btn--secondary btn--block" onClick={() => openScan({ profile: 'custom' })}><Plus size={15} /> Custom scan</button>
               </div>
             </>
@@ -459,7 +453,7 @@ export function Discovery() {
                         </div>
                       </td>
                       <td><span className="mono">{scan.target}</span></td>
-                      <td><span className={cx('mode-chip', scan.mode === 'demo' && 'mode-chip--demo')}>{scan.mode === 'demo' ? <FlaskConical size={12} /> : <Radar size={12} />} {scan.mode === 'demo' ? 'Demo' : 'Live'}</span></td>
+                      <td><span className="mode-chip"><Radar size={12} /> Live</span></td>
                       <td><div className="proto-row">{scan.protocols.map(protocolChip)}</div></td>
                       <td><span className={cx('scan-pill', `scan-pill--${meta.cls}`)}>{scan.status === 'running' && <Spinner size={11} />}{meta.label}</span></td>
                       <td>
@@ -503,10 +497,9 @@ export function Discovery() {
                     <span className="mono">{s.target}</span>
                   </div>
                   <div className="schedule-card__controls">
-                    {s.isDemo && <span className="pill pill--neutral" title="Sample schedule. Create a new schedule to automate real scans.">Sample</span>}
                     {canRun && (
                       <>
-                        <Toggle checked={s.enabled} onChange={() => toggleSchedule(s)} disabled={s.isDemo || togglingSchedule === s.id} label={`Toggle schedule ${s.name}`} />
+                        <Toggle checked={s.enabled} onChange={() => toggleSchedule(s)} disabled={togglingSchedule === s.id} label={`Toggle schedule ${s.name}`} />
                         <button type="button" className="icon-btn icon-btn--sm" onClick={() => { setDeleteError(null); setDeleteTarget(s); }} disabled={deletingSchedule === s.id} aria-label={`Delete schedule ${s.name}`}>{deletingSchedule === s.id ? <Spinner size={14} /> : <Trash2 size={15} />}</button>
                       </>
                     )}
@@ -514,11 +507,11 @@ export function Discovery() {
                 </div>
                 <div className="schedule-card__meta">
                   <span><Clock size={13} /> {CADENCE_LABEL[s.cadence] ?? s.cadence}</span>
-                  <span className="mono">{s.mode === 'demo' ? 'DEMO' : 'LIVE'}</span>
+                  <span className="mono">LIVE</span>
                   <div className="proto-row">{s.protocols.map(protocolChip)}</div>
                 </div>
                 <div className="schedule-card__foot">
-                  <span><b>Next run</b> {s.isDemo ? 'Sample only' : s.nextRun ? formatDateTime(s.nextRun) : 'Paused'}</span>
+                  <span><b>Next run</b> {s.nextRun ? formatDateTime(s.nextRun) : 'Paused'}</span>
                   <span><b>Last run</b> {s.lastRun ? timeAgo(s.lastRun) : 'Never'}</span>
                 </div>
               </article>
@@ -566,7 +559,6 @@ function ScheduleModal({ credentials, onClose, onCreated }: { credentials: Crede
   const [target, setTarget] = useState('');
   const [cadence, setCadence] = useState<'hourly' | 'daily' | 'weekly'>('daily');
   const [profile, setProfile] = useState('deep');
-  const [mode, setMode] = useState<'live' | 'demo'>('live');
   const [protocols, setProtocols] = useState<Protocol[]>(['snmp', 'wmi', 'ssh']);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -590,12 +582,12 @@ function ScheduleModal({ credentials, onClose, onCreated }: { credentials: Crede
     setError(null);
     if (!target.trim()) { showError('Enter a target IP address, hostname, range or CIDR block.'); return; }
     if (hint.error) { showError(hint.error); return; }
-    if (mode === 'live' && !hint.hostname && !isPrivateTarget(target)) { showError('Scheduled live scans are limited to private IPv4 networks. Use demo mode to simulate another range.'); return; }
+    if (!hint.hostname && !isPrivateTarget(target)) { showError('Scheduled live scans are limited to private IPv4 networks.'); return; }
     if (!protocols.length) { showError('Select at least one protocol.'); return; }
     setSaving(true);
     try {
       const res = await apiPost<{ schedule: Schedule }>('/api/schedules', {
-        name: name.trim() || undefined, target: target.trim(), profile, mode, protocols, cadence,
+        name: name.trim() || undefined, target: target.trim(), profile, mode: 'live', protocols, cadence,
       });
       onCreated(res.schedule);
     } catch (err) {
@@ -605,7 +597,7 @@ function ScheduleModal({ credentials, onClose, onCreated }: { credentials: Crede
     }
   }
 
-  const liveProtocols = credentials.filter((c) => !c.isDemo);
+  const liveProtocols = credentials;
 
   return (
     <Modal open onClose={() => { if (!saving) onClose(); }} title="Add a discovery schedule" subtitle="Sightline will start this scan automatically on your chosen cadence." icon={<CalendarClock size={20} />} size="md">
@@ -626,19 +618,13 @@ function ScheduleModal({ credentials, onClose, onCreated }: { credentials: Crede
         <Field label="Target" required hint={scheduleTargetHint(target)} error={hint.error}>
           <input className="input mono" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="10.10.30.0/24 or host" maxLength={253} spellCheck={false} />
         </Field>
-        {mode === 'live' && target && !hint.error && !hint.hostname && !isPrivateTarget(target) && (
-          <InlineNotice tone="error">Scheduled live scans are limited to private IPv4 networks. Use demo mode to simulate public addresses.</InlineNotice>
+        {target && !hint.error && !hint.hostname && !isPrivateTarget(target) && (
+          <InlineNotice tone="error">Scheduled live scans are limited to private IPv4 networks.</InlineNotice>
         )}
         <div className="form-grid form-grid--2">
           <Field label="Profile" hint={activeProfile?.desc}>
             <select className="select" value={profile} onChange={(e) => pickProfile(e.target.value)}>
               {SCAN_PROFILES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-            </select>
-          </Field>
-          <Field label="Run mode" hint={mode === 'demo' ? 'Demo mode simulates each run. No packets are sent.' : 'Live mode sends real read-only probes.'}>
-            <select className="select" value={mode} onChange={(e) => setMode(e.target.value as 'live' | 'demo')}>
-              <option value="live">Live network</option>
-              <option value="demo">Demo lab (simulated)</option>
             </select>
           </Field>
         </div>
@@ -652,13 +638,11 @@ function ScheduleModal({ credentials, onClose, onCreated }: { credentials: Crede
             ))}
           </div>
         </div>
-        {mode === 'live' && (
-          <InlineNotice tone="neutral" icon={<Info size={15} />}>
+        <InlineNotice tone="neutral" icon={<Info size={15} />}>
             {liveProtocols.length === 0
               ? 'You have no real credential profiles yet. Scheduled scans will still run, but only SNMP with the "public" fallback and unauthenticated network probes will work.'
               : `Each run will use your saved ${Array.from(new Set(liveProtocols.map((c) => c.protocol.toUpperCase()))).join(', ')} credential profiles.`}
-          </InlineNotice>
-        )}
+        </InlineNotice>
         <div className="scan-form__actions">
           <button type="button" className="btn btn--ghost" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? <><Spinner size={15} /> Creating…</> : <><Plus size={15} /> Create schedule</>}</button>

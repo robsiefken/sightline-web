@@ -110,6 +110,20 @@ function web_setup_seed_defaults(PDO $pdo): void
     foreach ($categories as [$id, $catName]) {
         $catStmt->execute([$id, $catName, $sort++, $now, $now]);
     }
+    web_setup_remove_demo_data($pdo);
+}
+
+/** Remove old Demo lab sample rows. Real user data stays. */
+function web_setup_remove_demo_data(PDO $pdo): void
+{
+    $pdo->exec('DELETE FROM findings WHERE asset_id IN (SELECT id FROM assets WHERE is_demo = 1)');
+    $pdo->exec('DELETE FROM findings WHERE title LIKE \'Demo:%\'');
+    $pdo->exec('DELETE FROM assets WHERE is_demo = 1');
+    $pdo->exec('DELETE FROM credentials WHERE is_demo = 1');
+    $pdo->exec('DELETE FROM cloud_accounts WHERE is_demo = 1');
+    $pdo->exec('DELETE FROM schedules WHERE is_demo = 1');
+    $pdo->exec("DELETE FROM scans WHERE mode = 'demo'");
+    $pdo->exec("DELETE FROM activity WHERE title LIKE 'Demo scan%'");
 }
 
 /** Build the text of config/config.php. */

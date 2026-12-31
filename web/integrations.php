@@ -14,26 +14,24 @@ function ipv4_to_int(string $ip): ?int
     return $long === false ? null : $long;
 }
 
-function validate_scan_target($raw, string $mode): string
+function validate_scan_target($raw): string
 {
     $target = trim((string) $raw);
     if ($target === '') {
         throw new HttpError(400, 'Enter an IPv4 address, hostname, range or CIDR block, for example 192.168.10.0/24.');
     }
-    $liveMessage = 'Live scans are limited to private networks (10/8, 172.16/12, 192.168/16), loopback and link-local ranges. Hostnames must resolve to private IPv4 addresses. Use Demo lab mode to preview with other addresses.';
+    $liveMessage = 'Live scans are limited to private networks (10/8, 172.16/12, 192.168/16), loopback and link-local ranges. Hostnames must resolve to private IPv4 addresses.';
     if (preg_match('/[a-z]/i', $target) === 1) {
         if (!is_valid_hostname($target)) {
             throw new HttpError(400, 'Enter a valid hostname or FQDN, for example server.example.local.');
         }
-        if ($mode === 'live') {
-            $ips = @gethostbynamel(rtrim($target, '.'));
-            if (!$ips) {
-                throw new HttpError(400, 'Could not resolve ' . $target . '. Check the spelling and DNS settings.');
-            }
-            foreach ($ips as $ip) {
-                if (!is_private_ipv4($ip)) {
-                    throw new HttpError(400, $liveMessage);
-                }
+        $ips = @gethostbynamel(rtrim($target, '.'));
+        if (!$ips) {
+            throw new HttpError(400, 'Could not resolve ' . $target . '. Check the spelling and DNS settings.');
+        }
+        foreach ($ips as $ip) {
+            if (!is_private_ipv4($ip)) {
+                throw new HttpError(400, $liveMessage);
             }
         }
         return $target;
@@ -48,7 +46,7 @@ function validate_scan_target($raw, string $mode): string
         $size = 1 << (32 - $prefix);
         $network = long2ip($base - ($base % $size));
         $broadcast = long2ip($base - ($base % $size) + $size - 1);
-        if ($mode === 'live' && (!is_private_ipv4($network) || !is_private_ipv4($broadcast))) {
+        if (!is_private_ipv4($network) || !is_private_ipv4($broadcast)) {
             throw new HttpError(400, $liveMessage);
         }
         return $target;
@@ -65,7 +63,7 @@ function validate_scan_target($raw, string $mode): string
         if ($start === null || $end === null || $end < $start) {
             throw new HttpError(400, 'Invalid IP range. Example: 192.168.10.20-192.168.10.60.');
         }
-        if ($mode === 'live' && (!is_private_ipv4($startRaw) || !is_private_ipv4($endRaw))) {
+        if (!is_private_ipv4($startRaw) || !is_private_ipv4($endRaw)) {
             throw new HttpError(400, $liveMessage);
         }
         return $target;
@@ -73,7 +71,7 @@ function validate_scan_target($raw, string $mode): string
     if (ipv4_to_int($target) === null) {
         throw new HttpError(400, 'Invalid IPv4 address. Example: 192.168.10.25.');
     }
-    if ($mode === 'live' && !is_private_ipv4($target)) {
+    if (!is_private_ipv4($target)) {
         throw new HttpError(400, $liveMessage);
     }
     return $target;
@@ -296,76 +294,17 @@ function handle_scan_candidate_ignore(string $scanId, string $candidateId): void
     json_out(['candidate' => scan_candidate_from_row($row)]);
 }
 
-function create_demo_scan(string $name, string $target, string $profile, array $protocols, array $credentialIds): array
-{
-    $now = now_iso();
-    $startedAt = $now;
-    $logT = $now;
-    $logs = [
-        ['t' => $logT, 'message' => "Demo lab scan started for $target. No packets are sent.", 'level' => 'info'],
-        ['t' => $logT, 'message' => 'Lab devices simulated: 3 found (1 switch, 1 printer, 1 workstation).', 'level' => 'success'],
-        ['t' => $logT, 'message' => 'Demo sweep completed.', 'level' => 'success'],
-    ];
-    $octet = '10';
-    if (filter_var($target, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
-        $parts = explode('.', $target);
-        $octet = $parts[3];
-    }
-    $logBase = 20 + ((int) $octet % 200);
-    $defs = [
-        ['hostname' => "DEMO-{$octet}-SW", 'ip' => "192.168.50." . min(254, $logBase), 'type' => 'switch', 'manufacturer' => 'TP-Link', 'model' => 'TL-SG3428', 'status' => 'online', 'criticality' => 'high', 'sources' => ['snmp'], 'notes' => 'Demo lab sample switch. No packets were sent.'],
-        ['hostname' => "demo-printer-{$octet}", 'ip' => "192.168.50." . min(254, $logBase + 1), 'type' => 'printer', 'manufacturer' => 'HP', 'model' => 'LaserJet Pro M404dn', 'status' => 'warning', 'criticality' => 'low', 'sources' => ['snmp', 'network'], 'notes' => 'Demo lab sample printer. No packets were sent.'],
-        ['hostname' => "demo-pc-{$octet}", 'ip' => "192.168.50." . min(254, $logBase + 2), 'type' => 'workstation', 'manufacturer' => 'Dell', 'model' => 'OptiPlex 7010', 'status' => 'online', 'criticality' => 'medium', 'sources' => ['network'], 'notes' => 'Demo lab sample workstation. No packets were sent.'],
-    ];
-    $created = [];
-    foreach ($defs as $def) {
-        $existing = db_one('SELECT id FROM assets WHERE hostname = ? AND is_demo = 1', [$def['hostname']]);
-        if ($existing) {
-            q('UPDATE assets SET last_seen = ?, updated_at = ? WHERE id = ?', [$now, $now, $existing['id']]);
-            $created[] = $existing['id'];
-            continue;
-        }
-        $fields = [
-            'hostname' => $def['hostname'], 'ip' => $def['ip'], 'type' => $def['type'],
-            'manufacturer' => $def['manufacturer'], 'model' => $def['model'], 'status' => $def['status'],
-            'criticality' => $def['criticality'], 'sources' => json_enc($def['sources']),
-            'notes' => $def['notes'], 'is_demo' => 1,
-            'open_ports' => json_enc([['port' => 80, 'protocol' => 'tcp', 'service' => 'http'], ['port' => 443, 'protocol' => 'tcp', 'service' => 'https']]),
-        ];
-        if ($def['type'] === 'printer') {
-            $fields['open_ports'] = json_enc([['port' => 9100, 'protocol' => 'tcp', 'service' => 'pdl-datastream'], ['port' => 631, 'protocol' => 'tcp', 'service' => 'ipp']]);
-        }
-        $id = insert_asset($fields);
-        $created[] = $id;
-        if ($def['type'] === 'printer') {
-            $finding = db_one("SELECT id FROM findings WHERE asset_id = ? AND title = 'Demo: printer supply is low' AND status = 'open'", [$id]);
-            if (!$finding) {
-                q(
-                    'INSERT INTO findings (id, asset_id, title, description, severity, category, remediation, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    [new_id('fnd'), $id, 'Demo: printer supply is low', 'Demo lab data shows a low toner supply on the sample printer.', 'medium', 'Printer health', 'Replace the toner cartridge.', 'open', $now]
-                );
-            }
-        }
-    }
-    add_activity('scan', "Demo scan started: $name", "$target · " . implode(', ', array_map('strtoupper', $protocols)) . ' · ' . (profile_labels()[$profile] ?? $profile));
-    $scanId = insert_scan([
-        'name' => $name, 'target' => $target, 'profile' => $profile, 'mode' => 'demo',
-        'protocols' => $protocols, 'credentialIds' => $credentialIds, 'status' => 'completed', 'progress' => 100,
-        'phase' => 'Completed', 'discovered' => count($created), 'updated' => 0, 'failed' => 0,
-        'started_at' => $startedAt, 'completed_at' => now_iso(), 'duration_ms' => 900, 'logs' => $logs, 'error' => null,
-    ]);
-    return get_scan($scanId);
-}
-
 function handle_scan_create(): void
 {
     require_permission('discovery.run');
     $body = read_json_body();
+    if (($body['mode'] ?? 'live') === 'demo') {
+        throw new HttpError(400, 'Demo lab has been removed. Use a live scan.');
+    }
     $target = required_field($body['target'] ?? null, 'Target', 253);
-    $mode = ($body['mode'] ?? 'live') === 'demo' ? 'demo' : 'live';
     $profile = array_key_exists((string) ($body['profile'] ?? ''), profile_labels()) ? (string) $body['profile'] : 'custom';
     $protocols = normalize_protocols($body['protocols'] ?? null, $profile);
-    $target = validate_scan_target($target, $mode);
+    $target = validate_scan_target($target);
     $credentialIds = [];
     if (is_array($body['credentialIds'] ?? null)) {
         foreach (array_unique($body['credentialIds']) as $cid) {
@@ -374,15 +313,11 @@ function handle_scan_create(): void
             }
         }
     }
-    $name = str_field($body['name'] ?? '', 80) ?: ($target . ($mode === 'demo' ? ' demo sweep' : ' sweep'));
-    if ($mode === 'demo') {
-        $scan = create_demo_scan($name, $target, $profile, $protocols, $credentialIds);
-        json_out(['scan' => $scan], 201);
-    }
+    $name = str_field($body['name'] ?? '', 80) ?: ($target . ' sweep');
     // Live scans: the PHP site can run SSH scans with its background worker.
     $supported = php_live_scan_protocols();
     if (!$supported) {
-        throw new HttpError(400, 'Live scans are not available on this server. Use Demo lab mode to preview assets, or run live scans in the Node app or portable app.');
+        throw new HttpError(400, 'Live scans are not available on this server. Use the Node app or portable app.');
     }
     $unsupported = array_values(array_diff($protocols, $supported));
     if ($unsupported) {
@@ -735,16 +670,19 @@ function handle_schedule_create(): void
 {
     require_permission('discovery.run');
     $body = read_json_body();
+    if (($body['mode'] ?? 'live') === 'demo') {
+        throw new HttpError(400, 'Demo lab has been removed. Use a live schedule.');
+    }
     $target = required_field($body['target'] ?? null, 'Target', 253);
-    $mode = ($body['mode'] ?? 'live') === 'demo' ? 'demo' : 'live';
+    $mode = 'live';
     $profile = array_key_exists((string) ($body['profile'] ?? ''), profile_labels()) ? (string) $body['profile'] : 'custom';
     $protocols = normalize_protocols($body['protocols'] ?? null, $profile);
     $cadence = in_array($body['cadence'] ?? '', ['hourly', 'daily', 'weekly'], true) ? $body['cadence'] : 'daily';
     $liveMessage = 'Scheduled live scans are limited to private networks (10/8, 172.16/12, 192.168/16), loopback and link-local ranges. Hostnames must resolve to private IPv4 addresses.';
     try {
-        $target = validate_scan_target($target, $mode === 'live' ? 'live' : 'demo');
+        $target = validate_scan_target($target);
     } catch (HttpError $e) {
-        if ($mode === 'live' && str_contains($e->getMessage(), 'Live scans are limited')) {
+        if (str_contains($e->getMessage(), 'Live scans are limited')) {
             throw new HttpError(400, $liveMessage);
         }
         throw $e;
@@ -771,9 +709,6 @@ function handle_schedule_patch(string $id): void
     $existing = get_schedule($id);
     if (!$existing) {
         throw new HttpError(404, 'Schedule not found.');
-    }
-    if ($existing['isDemo']) {
-        throw new HttpError(400, 'This is a sample schedule. Create a new schedule to automate real scans.');
     }
     $nextRun = $existing['nextRun'];
     $cadenceSeconds = $existing['cadence'] === 'hourly' ? 3600 : ($existing['cadence'] === 'weekly' ? 7 * 86400 : 86400);
