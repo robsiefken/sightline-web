@@ -1,0 +1,23 @@
+node_modules
+dist
+.sightline/
+logs/
+screenshots/
+data/*.db
+data/*.db-*
+data/.secret.key
+data/shared-contacts.sqlite*
+.env
+*.log
+/tmp-*.png
+.DS_Store
+
+.dev.vars
+data/update-check.json
+
+# PHP web form
+config/config.php
+config/*.php
+data/*.sqlite*
+*.sqlite
+*.sqlite-*

@@ -1,0 +1,67 @@
+<?php
+// Mock server for tests/smoke.php: GitHub release API, RDAP, and website targets.
+// Run: php -S 127.0.0.1:<port> tests/mock-router.php
+
+declare(strict_types=1);
+
+$path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/';
+$stateFile = getenv('MOCK_STATE') ?: sys_get_temp_dir() . '/sightline-mock-state';
+$mode = is_file($stateFile) ? trim((string) file_get_contents($stateFile)) : '';
+
+if (str_starts_with($path, '/repos/robsiefken/sightline-web/releases/latest')) {
+    header('Content-Type: application/json');
+    if ($mode === '404') {
+        http_response_code(404);
+        echo '{"message":"Not Found"}';
+        exit;
+    }
+    if ($mode === '500') {
+        http_response_code(500);
+        echo '{}';
+        exit;
+    }
+    echo json_encode([
+        'tag_name' => 'v1.2.0',
+        'name' => 'Sightline Web 1.2.0',
+        'html_url' => 'https://github.com/robsiefken/sightline-web/releases/tag/v1.2.0',
+        'body' => 'Release notes from the mock server.',
+        'published_at' => '2026-12-01T00:00:00Z',
+        'draft' => false,
+        'assets' => [
+            ['name' => 'sightline-web-1.2.0.zip', 'browser_download_url' => 'https://github.com/robsiefken/sightline-web/releases/download/v1.2.0/sightline-web-1.2.0.zip'],
+        ],
+    ]);
+    exit;
+}
+if ($path === '/ok') {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<html><head><title>OK</title></head><body>ok</body></html>';
+    exit;
+}
+if ($path === '/down') {
+    http_response_code(503);
+    header('Content-Type: text/plain');
+    echo 'down';
+    exit;
+}
+if (str_starts_with($path, '/rdap/domain/example.com')) {
+    header('Content-Type: application/rdap+json');
+    echo json_encode([
+        'ldhName' => 'EXAMPLE.COM',
+        'status' => ['client transfer prohibited'],
+        'events' => [
+            ['eventAction' => 'registration', 'eventDate' => '1995-08-14T04:00:00Z'],
+            ['eventAction' => 'expiration', 'eventDate' => '2027-08-13T04:00:00Z'],
+            ['eventAction' => 'last changed', 'eventDate' => '2026-08-14T07:01:34Z'],
+        ],
+        'nameservers' => [['ldhName' => 'A.IANA-SERVERS.NET'], ['ldhName' => 'B.IANA-SERVERS.NET']],
+        'entities' => [[
+            'roles' => ['registrar'],
+            'vcardArray' => ['vcard', [['fn', [], 'text', 'RESERVED-Internet Assigned Numbers Authority']]],
+        ]],
+    ]);
+    exit;
+}
+http_response_code(404);
+header('Content-Type: application/json');
+echo '{"error":"mock route not found"}';
