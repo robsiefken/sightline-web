@@ -10,6 +10,7 @@ import { RemoteSitesCard } from '../components/RemoteSitesCard';
 import { WebSyncCard } from '../components/WebSyncCard';
 
 type EntityKind = 'site' | 'person' | 'department' | 'manufacturer' | 'deviceType';
+type SettingsTab = 'updates' | 'sync' | EntityKind;
 
 interface EntityMeta {
   endpoint: string;
@@ -172,6 +173,7 @@ export function Settings() {
   const [deleting, setDeleting] = useState<{ kind: EntityKind; id: string; name: string } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [tab, setTab] = useState<SettingsTab>('updates');
 
   const load = useCallback(() => {
     if (!canManageWeb) {
@@ -244,37 +246,42 @@ export function Settings() {
   const assigned = sites.reduce((sum, site) => sum + site.assetCount, 0);
   const deleteMeta = deleting ? ENTITY_META[deleting.kind] : null;
   const deleteUsesAssets = deleting?.kind === 'site' || deleting?.kind === 'deviceType';
+  const canSync = capabilities.siteSync || capabilities.form === 'php';
+  const tabs: { key: SettingsTab; label: string }[] = [
+    { key: 'updates', label: 'Updates' },
+    ...(canSync ? [{ key: 'sync' as const, label: capabilities.siteSync ? 'Web sync' : 'Remote sites' }] : []),
+    { key: 'site', label: 'Sites' },
+    { key: 'person', label: 'People' },
+    { key: 'department', label: 'Departments' },
+    { key: 'manufacturer', label: 'Manufacturers' },
+    { key: 'deviceType', label: 'Device types' },
+  ];
+  const workspaceTab = tab !== 'updates' && tab !== 'sync';
 
   return (
     <div className="page-stack settings-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Settings <span className="eyebrow__sep">/</span> Workspace</div>
+          <div className="eyebrow">Settings</div>
           <h1>Settings</h1>
-          <p className="page-sub">Define the sites, people, departments, manufacturers and device types your organization uses. Then pick them on each asset.</p>
-        </div>
-        <div className="page-head__actions">
-          <button type="button" className="btn btn--secondary" onClick={() => openModal('department')}>
-            <Building2 size={16} /> Add department
-          </button>
-          <button type="button" className="btn btn--secondary" onClick={() => openModal('manufacturer')}>
-            <Factory size={16} /> Add manufacturer
-          </button>
-          <button type="button" className="btn btn--secondary" onClick={() => openModal('deviceType')}>
-            <Layers size={16} /> Add device type
-          </button>
-          <button type="button" className="btn btn--primary" onClick={() => openModal('site')}>
-            <Plus size={16} /> Add site
-          </button>
+          <p className="page-sub">Choose a section to manage updates, web sync and the lists your assets use.</p>
         </div>
       </div>
 
-      {error && <InlineNotice tone="error">{error} <button className="link-btn" onClick={load}>Try again</button></InlineNotice>}
+      <div className="status-tabs settings-tabs" role="tablist" aria-label="Settings sections">
+        {tabs.map((item) => (
+          <button type="button" key={item.key} role="tab" aria-selected={tab === item.key} className={cx('status-tab', tab === item.key && 'status-tab--active')} onClick={() => setTab(item.key)}>{item.label}</button>
+        ))}
+      </div>
 
-      <UpdateCheckCard />
-      {capabilities.siteSync ? <WebSyncCard /> : capabilities.form === 'php' ? <RemoteSitesCard /> : null}
+      {tab === 'updates' && <UpdateCheckCard />}
+      {tab === 'sync' && (capabilities.siteSync ? <WebSyncCard /> : capabilities.form === 'php' ? <RemoteSitesCard /> : null)}
 
-      <div className="access-summary">
+      {workspaceTab && (
+        <>
+          {error && <InlineNotice tone="error">{error} <button className="link-btn" onClick={load}>Try again</button></InlineNotice>}
+
+          <div className="access-summary">
         <div className="integration-summary__item"><MapPin size={16} /><span><b>{pluralize(sites.length, 'site')}</b> defined</span></div>
         <div className="integration-summary__item"><Boxes size={16} /><span><b>{pluralize(assigned, 'asset')}</b> assigned</span></div>
         <div className="integration-summary__item"><UserRound size={16} /><span><b>{pluralize(people.length, 'person')}</b> defined</span></div>
@@ -283,12 +290,14 @@ export function Settings() {
         <div className="integration-summary__item"><Layers size={16} /><span><b>{pluralize(deviceTypes.length, 'device type')}</b> defined</span></div>
       </div>
 
-      <section>
+      {tab === 'site' && (
+        <section>
         <div className="section-head">
           <div>
             <h2 className="section-title">Sites</h2>
             <p className="page-sub">{ENTITY_META.site.sectionSub}</p>
           </div>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => openModal('site')}><Plus size={14} /> Add site</button>
         </div>
         <div className="card table-card">
           {sites.length === 0 ? (
@@ -343,9 +352,11 @@ export function Settings() {
             </>
           )}
         </div>
-      </section>
+        </section>
+      )}
 
-      <section>
+      {tab === 'person' && (
+        <section>
         <div className="section-head">
           <div>
             <h2 className="section-title">People</h2>
@@ -397,9 +408,11 @@ export function Settings() {
             </>
           )}
         </div>
-      </section>
+        </section>
+      )}
 
-      <section>
+      {tab === 'department' && (
+        <section>
         <div className="section-head">
           <div>
             <h2 className="section-title">Departments</h2>
@@ -451,9 +464,11 @@ export function Settings() {
             </>
           )}
         </div>
-      </section>
+        </section>
+      )}
 
-      <section>
+      {tab === 'manufacturer' && (
+        <section>
         <div className="section-head">
           <div>
             <h2 className="section-title">Manufacturers</h2>
@@ -505,9 +520,11 @@ export function Settings() {
             </>
           )}
         </div>
-      </section>
+        </section>
+      )}
 
-      <section>
+      {tab === 'deviceType' && (
+        <section>
         <div className="section-head">
           <div>
             <h2 className="section-title">Device types</h2>
@@ -569,7 +586,10 @@ export function Settings() {
             </>
           )}
         </div>
-      </section>
+        </section>
+      )}
+        </>
+      )}
 
       {modal.open && (
         <EntityModal

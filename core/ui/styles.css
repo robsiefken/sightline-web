@@ -1262,6 +1262,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; background: #eeeae0; bor
 .status-tab:hover { color: var(--ink); }
 .status-tab--active { background: var(--ink); color: #fff; box-shadow: 0 6px 12px -8px rgba(15, 19, 24, 0.6); }
 .status-tab--active:hover { color: #fff; }
+.settings-tabs { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; align-self: flex-start; }
 .findings-table { min-width: 1020px; }
 .finding-cell { max-width: 470px; }
 .finding-cell strong { display: block; font-size: 12.8px; font-weight: 650; line-height: 1.4; }
