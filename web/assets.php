@@ -89,7 +89,6 @@ function asset_from_row(array $row): array
         'firstSeen' => $row['first_seen'],
         'lastSeen' => $row['last_seen'],
         'lastScanId' => $row['last_scan_id'] ?? null,
-        'isDemo' => (bool) $row['is_demo'],
         'createdAt' => $row['created_at'],
         'updatedAt' => $row['updated_at'],
     ];
@@ -276,7 +275,6 @@ function insert_asset(array $fields): string
         'first_seen' => $now,
         'last_seen' => $now,
         'last_scan_id' => null,
-        'is_demo' => 0,
         'created_at' => $now,
         'updated_at' => $now,
     ];
@@ -942,9 +940,6 @@ function handle_asset_check_status(string $id): void
         throw new HttpError(404, 'Asset not found.');
     }
     $asset = asset_from_row($row);
-    if ($asset['isDemo']) {
-        json_out(['asset' => null, 'checked' => false, 'reachable' => null, 'replyMs' => null, 'reason' => 'demo'] + asset_manual_state_from_row($row));
-    }
     if (!$asset['ip']) {
         json_out(['asset' => null, 'checked' => false, 'reachable' => null, 'replyMs' => null, 'reason' => 'no-ip'] + asset_manual_state_from_row($row));
     }

@@ -158,7 +158,7 @@ function site_sync_upsert_asset(string $siteId, array $asset, string $now): stri
     }
 
     $existing = db_one(
-        'SELECT * FROM assets WHERE external_id = ? AND site_id = ? AND is_demo = 0 LIMIT 1',
+        'SELECT * FROM assets WHERE external_id = ? AND site_id = ? LIMIT 1',
         [$externalId, $siteId]
     );
     if (!$existing) {
@@ -167,7 +167,6 @@ function site_sync_upsert_asset(string $siteId, array $asset, string $now): stri
             'site_id' => $siteId,
             'notes' => $notes ?? '',
             'first_seen' => $now,
-            'is_demo' => 0,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
@@ -365,7 +364,7 @@ function handle_agents_list(): void
     require_permission('users.manage');
     $rows = db_all(
         'SELECT s.id AS site_id, s.name AS site_name, sa.key_prefix, sa.last_seen_at, sa.agent_version, sa.last_ip, sa.last_error,
-                (SELECT COUNT(*) FROM assets a WHERE a.site_id = s.id AND a.is_demo = 0 AND a.ip IS NOT NULL AND TRIM(a.ip) != "") AS assets_with_ip,
+                (SELECT COUNT(*) FROM assets a WHERE a.site_id = s.id AND a.ip IS NOT NULL AND TRIM(a.ip) != "") AS assets_with_ip,
                 (SELECT COUNT(*) FROM site_commands c WHERE c.site_id = s.id AND c.status = "queued") AS queued_count
          FROM sites s LEFT JOIN site_agents sa ON sa.site_id = s.id
          ORDER BY s.name ASC'

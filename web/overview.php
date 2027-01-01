@@ -44,9 +44,9 @@ function classify_os_family(?string $os, ?string $cloudProvider): string
 function protocol_health(array $assets): array
 {
     $countSource = fn (string $source): int => count(array_filter($assets, fn (array $a): bool => in_array($source, $a['sources'], true)));
-    $creds = db_all('SELECT protocol, is_demo FROM credentials');
-    $has = fn (string $protocol): bool => count(array_filter($creds, fn (array $c): bool => $c['protocol'] === $protocol && !(int) $c['is_demo'])) > 0;
-    $cloudReady = count(array_filter(db_all('SELECT is_demo FROM cloud_accounts'), fn (array $c): bool => !(int) $c['is_demo'])) > 0;
+    $creds = db_all('SELECT protocol FROM credentials');
+    $has = fn (string $protocol): bool => count(array_filter($creds, fn (array $c): bool => $c['protocol'] === $protocol)) > 0;
+    $cloudReady = count(db_all('SELECT id FROM cloud_accounts')) > 0;
     $lldpCount = $countSource('lldp');
     return [
         [

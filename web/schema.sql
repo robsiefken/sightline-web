@@ -178,7 +178,6 @@ CREATE TABLE IF NOT EXISTS assets (
   first_seen VARCHAR(32) NOT NULL,
   last_seen VARCHAR(32) NOT NULL,
   last_scan_id VARCHAR(64) NULL,
-  is_demo TINYINT(1) NOT NULL DEFAULT 0,
   created_at VARCHAR(32) NOT NULL,
   updated_at VARCHAR(32) NOT NULL,
   KEY idx_assets_ip (ip),
@@ -270,7 +269,6 @@ CREATE TABLE IF NOT EXISTS credentials (
   summary TEXT NOT NULL,
   meta LONGTEXT NOT NULL,
   secret_encrypted LONGTEXT NOT NULL,
-  is_demo TINYINT(1) NOT NULL DEFAULT 0,
   last_used_at VARCHAR(32) NULL,
   last_test_status VARCHAR(20) NULL,
   last_test_message TEXT NULL,
@@ -290,7 +288,6 @@ CREATE TABLE IF NOT EXISTS cloud_accounts (
   asset_count INT NOT NULL DEFAULT 0,
   last_sync VARCHAR(32) NULL,
   last_error TEXT NULL,
-  is_demo TINYINT(1) NOT NULL DEFAULT 0,
   created_at VARCHAR(32) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -305,7 +302,6 @@ CREATE TABLE IF NOT EXISTS schedules (
   next_run VARCHAR(32) NULL,
   last_run VARCHAR(32) NULL,
   enabled TINYINT(1) NOT NULL DEFAULT 1,
-  is_demo TINYINT(1) NOT NULL DEFAULT 0,
   created_at VARCHAR(32) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

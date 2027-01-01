@@ -170,10 +170,10 @@ function run_subnet_investigation(string $scanId): void
         // Pick the saved SSH profile, if any. It adds OS and hardware facts only.
         $sshCredential = null;
         if (!empty($scan['sshCredentialId'])) {
-            $sshCredential = db_one('SELECT * FROM credentials WHERE id = ? AND protocol = ? AND is_demo = 0', [(string) $scan['sshCredentialId'], 'ssh']);
+            $sshCredential = db_one('SELECT * FROM credentials WHERE id = ? AND protocol = ?', [(string) $scan['sshCredentialId'], 'ssh']);
         }
         if (!$sshCredential) {
-            $sshCredential = db_one('SELECT * FROM credentials WHERE protocol = ? AND is_demo = 0 ORDER BY created_at ASC LIMIT 1', ['ssh']);
+            $sshCredential = db_one('SELECT * FROM credentials WHERE protocol = ? ORDER BY created_at ASC LIMIT 1', ['ssh']);
         }
         $sshPort = 22;
         if ($sshCredential) {
@@ -398,7 +398,7 @@ function handle_subnet_scan_create(): void
     }
     $sshCredentialId = null;
     if (!empty($body['sshCredentialId']) && is_string($body['sshCredentialId'])) {
-        $cred = db_one('SELECT id FROM credentials WHERE id = ? AND protocol = ? AND is_demo = 0', [$body['sshCredentialId'], 'ssh']);
+        $cred = db_one('SELECT id FROM credentials WHERE id = ? AND protocol = ?', [$body['sshCredentialId'], 'ssh']);
         if (!$cred) {
             throw new HttpError(400, 'Choose a valid SSH credential profile.');
         }

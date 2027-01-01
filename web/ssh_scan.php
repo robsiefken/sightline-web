@@ -172,9 +172,9 @@ function tcp_probe_ips(array $ips, int $port, float $timeout = 1.2): array
  */
 function find_ssh_existing_asset(array $fact): ?array
 {
-    $row = db_one('SELECT * FROM assets WHERE ip = ? AND is_demo = 0 ORDER BY created_at ASC LIMIT 1', [(string) $fact['ip']]);
+    $row = db_one('SELECT * FROM assets WHERE ip = ? ORDER BY created_at ASC LIMIT 1', [(string) $fact['ip']]);
     if (!$row) {
-        $row = db_one('SELECT * FROM assets WHERE hostname = ? AND is_demo = 0 ORDER BY created_at ASC LIMIT 1', [$fact['hostname']]);
+        $row = db_one('SELECT * FROM assets WHERE hostname = ? ORDER BY created_at ASC LIMIT 1', [$fact['hostname']]);
     }
     return $row ?: null;
 }

@@ -298,8 +298,8 @@ function handle_scan_create(): void
 {
     require_permission('discovery.run');
     $body = read_json_body();
-    if (($body['mode'] ?? 'live') === 'demo') {
-        throw new HttpError(400, 'Demo lab has been removed. Use a live scan.');
+    if (array_key_exists('mode', $body) && $body['mode'] !== 'live') {
+        throw new HttpError(400, 'Scan mode must be live.');
     }
     $target = required_field($body['target'] ?? null, 'Target', 253);
     $profile = array_key_exists((string) ($body['profile'] ?? ''), profile_labels()) ? (string) $body['profile'] : 'custom';
@@ -368,7 +368,6 @@ function credential_from_row(array $row): array
         'username' => $row['username'] ?? null,
         'summary' => $row['summary'] ?? '',
         'fields' => json_dec($row['meta'], []),
-        'isDemo' => (bool) $row['is_demo'],
         'lastUsedAt' => $row['last_used_at'] ?? null,
         'lastTestStatus' => $row['last_test_status'] ?? null,
         'lastTestMessage' => $row['last_test_message'] ?? null,
@@ -473,7 +472,7 @@ function handle_credential_create(): void
     }
     $id = new_id('cred');
     q(
-        'INSERT INTO credentials (id, name, protocol, kind, host_hint, username, summary, meta, secret_encrypted, is_demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)',
+        'INSERT INTO credentials (id, name, protocol, kind, host_hint, username, summary, meta, secret_encrypted, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [$id, $name, $protocol, $kind, $hostHint, $username, $summary, json_enc($meta), encrypt_secret(json_enc($secret)), now_iso()]
     );
     add_activity('system', 'Credential profile added', "$name · " . strtoupper($protocol));
@@ -527,7 +526,6 @@ function cloud_from_row(array $row): array
         'assetCount' => (int) $row['asset_count'],
         'lastSync' => $row['last_sync'] ?? null,
         'lastError' => $row['last_error'] ?? null,
-        'isDemo' => (bool) $row['is_demo'],
         'fields' => json_dec($row['meta'], []),
         'createdAt' => $row['created_at'],
     ];
@@ -605,7 +603,7 @@ function handle_cloud_create(): void
     }
     $id = new_id('cloud');
     q(
-        'INSERT INTO cloud_accounts (id, provider, name, account_id, regions, summary, meta, credential_encrypted, status, asset_count, is_demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)',
+        'INSERT INTO cloud_accounts (id, provider, name, account_id, regions, summary, meta, credential_encrypted, status, asset_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)',
         [$id, $provider, $name, $accountId, json_enc($regions), $summary, json_enc($meta), encrypt_secret(json_enc($secret)), 'saved', now_iso()]
     );
     add_activity('cloud', 'Cloud account saved', "$name · " . strtoupper($provider) . ($regions ? ' · regions: ' . implode(', ', $regions) : ''));
@@ -648,7 +646,6 @@ function schedule_from_row(array $row): array
         'nextRun' => $row['next_run'] ?? null,
         'lastRun' => $row['last_run'] ?? null,
         'enabled' => (bool) $row['enabled'],
-        'isDemo' => (bool) $row['is_demo'],
         'createdAt' => $row['created_at'],
     ];
 }
@@ -670,8 +667,8 @@ function handle_schedule_create(): void
 {
     require_permission('discovery.run');
     $body = read_json_body();
-    if (($body['mode'] ?? 'live') === 'demo') {
-        throw new HttpError(400, 'Demo lab has been removed. Use a live schedule.');
+    if (array_key_exists('mode', $body) && $body['mode'] !== 'live') {
+        throw new HttpError(400, 'Scan mode must be live.');
     }
     $target = required_field($body['target'] ?? null, 'Target', 253);
     $mode = 'live';
@@ -692,7 +689,7 @@ function handle_schedule_create(): void
     $name = str_field($body['name'] ?? '', 80) ?: "$target $cadence sweep";
     $id = new_id('sch');
     q(
-        'INSERT INTO schedules (id, name, target, profile, mode, protocols, cadence, next_run, enabled, is_demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?)',
+        'INSERT INTO schedules (id, name, target, profile, mode, protocols, cadence, next_run, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
         [$id, $name, $target, $profile, $mode, json_enc($protocols), $cadence, $nextRun, now_iso()]
     );
     add_activity('system', 'Schedule created', "$name · $cadence · next run $nextRun");

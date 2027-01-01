@@ -277,7 +277,7 @@ config/config.php   created by setup (gitignored)
 
 These features stay on the Node.js app or portable app. The shared UI reads `/api/capabilities` and hides or marks them, so the PHP site does not show buttons that always fail.
 
-- **Live scans:** the PHP site runs live **SSH** scans only. Live SNMP, LLDP and WMI scans (and WMI/Windows actions) need the Node app or portable app. The scan dialog disables those protocols for live scans and says why; the API rejects them with a 400 message. Demo lab is removed; old sample assets, credentials, cloud accounts, schedules and demo scans are deleted when you update the database.
+- **Live scans:** the PHP site runs live **SSH** scans only. Live SNMP, LLDP and WMI scans (and WMI/Windows actions) need the Node app or portable app. The scan dialog disables those protocols for live scans and says why; the API rejects them with a 400 message.
 - **SSH scan worker:** the web server must be able to start a PHP CLI process (`exec`, `proc_open` or `popen`) and run `scripts/scan-worker.php`. If not, `/api/capabilities` reports that live scans are not available and the UI says so. Worker errors go to `logs/scan-worker.log`.
 - **Credential tests:** SSH profiles can be tested on the PHP site. The Test button for SNMP and WMI profiles is replaced by a "Test in Node app" tag.
 - **Scheduled discovery:** the schedules section is replaced by a note; schedules run in the Node app or portable app. The API still stores schedules for compatibility.

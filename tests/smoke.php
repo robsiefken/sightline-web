@@ -401,8 +401,8 @@ try {
     $pdo->prepare('INSERT INTO scans (id, name, target, profile, mode, protocols, credential_ids, status, progress, phase, discovered, updated, failed, started_at, completed_at, duration_ms, logs, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$scanId, 'Smoke range scan', '192.168.50.0/24', 'quick', 'live', '["ssh"]', '[]', 'completed', 100, 'Completed', 3, 0, 0, $stamp, $stamp, 900, '[]', null, $stamp]);
     $findingId = 'fnd_smoke_' . bin2hex(random_bytes(4));
     $pdo->prepare('INSERT INTO findings (id, asset_id, title, description, severity, category, remediation, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$findingId, $seededIds['smoke-printer-01'] ?? '', 'Smoke: printer supply is low', 'Smoke test finding.', 'medium', 'Printer health', 'Replace the toner cartridge.', 'open', $stamp]);
-    $r = req('POST', '/api/scans', ['target' => '192.168.50.10', 'mode' => 'demo', 'profile' => 'quick'], $adminJar);
-    check('demo scan mode is rejected', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'Demo lab has been removed'), 'status ' . $r['status'] . ' ' . $r['body']);
+    $r = req('POST', '/api/scans', ['target' => '192.168.50.10', 'mode' => 'batch', 'profile' => 'quick'], $adminJar);
+    check('non-live scan mode is rejected', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'Scan mode must be live'), 'status ' . $r['status'] . ' ' . $r['body']);
     $r = req('GET', '/api/scans', null, $adminJar);
     check('scan list returns items and active', $r['status'] === 200 && count($r['json']['items'] ?? []) === 1 && ($r['json']['active'] ?? null) === []);
     $r = req('GET', '/api/scans/' . $scanId, null, $adminJar);

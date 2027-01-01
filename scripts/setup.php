@@ -173,8 +173,6 @@ try {
     foreach ($categories as [$id, $catName]) {
         $catStmt->execute([$id, $catName, $sort++, $now, $now]);
     }
-    require_once $root . '/web/setup_web.php';
-    web_setup_remove_demo_data($pdo);
     echo "OK (3 roles, 10 device types, 6 categories)\n";
 } catch (PDOException $e) {
     echo "FAIL\n";
