@@ -169,7 +169,7 @@ function smoke_remove_dir(string $dir): void
     @rmdir($dir);
 }
 
-function smoke_test_setup_missing_web_files(): void
+function smoke_test_missing_web_files_pages(): void
 {
     global $phpCli;
     $base = sys_get_temp_dir() . '/sightline-smoke-missing-web-' . getmypid() . '-' . bin2hex(random_bytes(4));
@@ -181,17 +181,18 @@ function smoke_test_setup_missing_web_files(): void
     $proc = null;
     try {
         mkdir($base . '/public', 0700, true);
-        foreach (['setup.php', 'update.php', 'web-files-check.php'] as $file) {
+        foreach (['index.php', 'setup.php', 'update.php', 'web-files-check.php'] as $file) {
             copy(__DIR__ . '/../public/' . $file, $base . '/public/' . $file);
         }
         $port = free_port();
         $proc = start_server($phpCli, $base, $port, ['-t', 'public'], [], $logFile);
         $checks = [
-            'setup' => ['web/bootstrap.php, web/setup_web.php, web/schema.sql', 'setup page explains missing web folder files'],
-            'update' => ['web/bootstrap.php, web/setup_web.php, web/updater.php, web/schema.sql', 'update page explains missing web folder files'],
+            '/' => ['web/bootstrap.php', 'site root explains missing web folder files'],
+            '/setup.php' => ['web/bootstrap.php, web/setup_web.php, web/schema.sql', 'setup page explains missing web folder files'],
+            '/update.php' => ['web/bootstrap.php, web/setup_web.php, web/updater.php, web/schema.sql', 'update page explains missing web folder files'],
         ];
-        foreach ($checks as $page => [$missingList, $label]) {
-            $ch = curl_init("http://127.0.0.1:$port/$page.php");
+        foreach ($checks as $path => [$missingList, $label]) {
+            $ch = curl_init("http://127.0.0.1:$port$path");
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
             $body = (string) curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
@@ -734,7 +735,7 @@ try {
         check('update page hides update controls from a viewer', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
         $r = req('GET', '/update.php?check=1', null, $adminJar);
         check('update page shows the latest GitHub commit to an administrator', $r['status'] === 200 && str_contains($r['body'], 'Version status') && str_contains($r['body'], 'abcdef1') && str_contains($r['body'], 'Latest web update from the mock server') && str_contains($r['body'], 'Update now') && str_contains($r['body'], 'Installed version') && str_contains($r['body'], 'name="action" value="update"'), 'status ' . $r['status']);
-        smoke_test_setup_missing_web_files();
+        smoke_test_missing_web_files_pages();
         smoke_test_update_zip_extraction();
 
 

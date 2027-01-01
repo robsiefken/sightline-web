@@ -3,6 +3,13 @@
 
 declare(strict_types=1);
 
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+
+require_once __DIR__ . '/web-files-check.php';
+sightline_check_web_files(['bootstrap.php']);
+
 require_once __DIR__ . '/../web/bootstrap.php';
 
 function serve_static(string $file): bool
@@ -27,10 +34,6 @@ function serve_static(string $file): bool
     readfile($file);
     return true;
 }
-
-header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
-header('Referrer-Policy: strict-origin-when-cross-origin');
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/';

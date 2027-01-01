@@ -222,8 +222,9 @@ Check that your app folder has this layout:
 sightline-web/
   public/
     setup.php
-    index.php
     update.php
+    web-files-check.php
+    index.php
     router.php
     .htaccess
     index.html
@@ -231,6 +232,7 @@ sightline-web/
   web/
     bootstrap.php
     setup_web.php
+    updater.php
     schema.sql
   scripts/
   config/
@@ -243,13 +245,13 @@ sightline-web/
 
 Upload the complete `sightline-web` folder, not just the files inside `public/`. Then point the domain document root to the `public` folder, for example `/home/USER/sightline-web/public`. The document root must end with `/public`.
 
-The updated `public/setup.php` checks for `web/bootstrap.php`, `web/setup_web.php` and `web/schema.sql`. If they are missing, it shows a page with the missing files and the expected folder layout instead of a blank error 500. If you still see a blank error 500, the server may be running an older copy of `setup.php`; upload the latest `public/setup.php` and check the PHP version is 8.1 or newer.
+The updated `public/index.php`, `public/setup.php` and `public/update.php` check for the required `web/` files before they load them. They share `public/web-files-check.php`. If files are missing, these pages show a page with the missing files and the expected folder layout instead of a blank error 500. Always upload `public/web-files-check.php` together with `public/index.php`, `public/setup.php` and `public/update.php`. If you still see a blank error 500, the server may be running an older copy of `index.php`, `setup.php` or `update.php`; upload all four files and check the PHP version is 8.1 or newer.
 
 To check the layout over SSH, run:
 
 ```bash
 cd /home/USER/sightline-web
-ls -la public/setup.php web/bootstrap.php web/setup_web.php web/schema.sql
+ls -la public/index.php public/setup.php public/update.php public/web-files-check.php web/bootstrap.php web/setup_web.php web/updater.php web/schema.sql
 php -v
 ```
 
