@@ -292,6 +292,61 @@ function run_subnet_investigation(string $scanId): void
     }
 }
 
+// ── CSV export ──────────────────────────────────────────────
+
+/** Build a CSV file for one subnet investigation. The file is read-only output. */
+function subnet_scan_csv(array $scan): string
+{
+    $headers = [
+        'IP address', 'Hostname', 'Type', 'Manufacturer', 'Model', 'Serial', 'OS', 'OS version', 'Firmware',
+        'MAC address', 'Open ports', 'Sources', 'LLDP links', 'Notes',
+    ];
+    $labels = type_labels();
+    $rows = [array_map('csv_cell', $headers)];
+    foreach ($scan['devices'] ?? [] as $device) {
+        $ports = [];
+        foreach ($device['openPorts'] ?? [] as $port) {
+            $ports[] = $port['port'] . '/' . $port['protocol'] . ' ' . $port['service']
+                . (!empty($port['product']) ? ' (' . $port['product'] . ')' : '');
+        }
+        $sources = array_map(fn ($source): string => strtoupper((string) $source), $device['sources'] ?? []);
+        $links = [];
+        foreach ($device['lldpLinks'] ?? [] as $link) {
+            $links[] = ($link['localPort'] ?? '') . ' -> ' . ($link['neighbor'] ?? '')
+                . (!empty($link['neighborPort']) ? ' (' . $link['neighborPort'] . ')' : '');
+        }
+        $notes = preg_replace('/\s+/', ' ', (string) ($device['notes'] ?? '')) ?? '';
+        $type = (string) ($device['type'] ?? '');
+        $rows[] = array_map('csv_cell', [
+            $device['ip'] ?? '',
+            $device['hostname'] ?? '',
+            $labels[$type] ?? $type,
+            $device['manufacturer'] ?? '',
+            $device['model'] ?? '',
+            $device['serial'] ?? '',
+            $device['os'] ?? '',
+            $device['osVersion'] ?? '',
+            $device['firmware'] ?? '',
+            $device['mac'] ?? '',
+            implode('; ', $ports),
+            implode('; ', $sources),
+            implode('; ', $links),
+            trim($notes),
+        ]);
+    }
+    return implode("\r\n", array_map(fn (array $row): string => implode(',', $row), $rows));
+}
+
+function subnet_scan_csv_filename(array $scan): string
+{
+    $safe = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) ($scan['target'] ?? '')) ?? '';
+    $safe = trim($safe, '-');
+    if ($safe === '') {
+        $safe = 'subnet';
+    }
+    return 'subnet-scan-' . $safe . '-' . gmdate('Y-m-d') . '.csv';
+}
+
 // ── HTTP handlers ───────────────────────────────────────────
 
 function handle_subnet_scans_list(): void
@@ -308,6 +363,22 @@ function handle_subnet_scan_get(string $id): void
         throw new HttpError(404, 'Investigation not found.');
     }
     json_out($scan);
+}
+
+function handle_subnet_scan_export(string $id): void
+{
+    require_any_permission(['discovery.view', 'discovery.run']);
+    $scan = get_subnet_scan($id);
+    if (!$scan) {
+        throw new HttpError(404, 'Investigation not found.');
+    }
+    $csv = subnet_scan_csv($scan);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . subnet_scan_csv_filename($scan) . '"');
+    header('X-Total-Count: ' . count($scan['devices'] ?? []));
+    header('Cache-Control: no-store');
+    echo "\xEF\xBB\xBF" . $csv . "\r\n";
+    exit;
 }
 
 function handle_subnet_scan_create(): void

@@ -276,6 +276,9 @@ try {
     if ($path === '/api/subnet-scans' && $method === 'POST') {
         handle_subnet_scan_create();
     }
+    if (preg_match('#^/api/subnet-scans/([A-Za-z0-9_:-]+)/export\.csv$#', $path, $m) && $method === 'GET') {
+        handle_subnet_scan_export($m[1]);
+    }
     if (preg_match('#^/api/subnet-scans/([A-Za-z0-9_:-]+)$#', $path, $m)) {
         if ($method === 'GET') {
             handle_subnet_scan_get($m[1]);

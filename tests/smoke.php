@@ -545,10 +545,17 @@ try {
         check('subnet investigation does not change the inventory', ($r['json']['total'] ?? -2) === $assetsBeforeSubnet);
         $r = req('GET', '/api/subnet-scans', null, $adminJar);
         check('subnet investigation shows in history', $r['status'] === 200 && in_array($subnetScanId, array_column($r['json']['items'] ?? [], 'id'), true));
+        $r = req('GET', '/api/subnet-scans/' . $subnetScanId . '/export.csv', null, null);
+        check('subnet CSV export requires sign-in', $r['status'] === 401, 'status ' . $r['status']);
+        $r = req('GET', '/api/subnet-scans/' . $subnetScanId . '/export.csv', null, $adminJar);
+        $csvLines = preg_split('/\r?\n/', trim(preg_replace('/^\xEF\xBB\xBF/', '', $r['body']) ?? ''));
+        check('subnet CSV export sends the device list as a download', $r['status'] === 200 && str_starts_with($r['headers']['content-type'] ?? '', 'text/csv') && preg_match('/attachment; filename="subnet-scan-127\.0\.0\.0-30-\d{4}-\d{2}-\d{2}\.csv"/', $r['headers']['content-disposition'] ?? '') === 1 && ($r['headers']['x-total-count'] ?? '') === '1' && str_starts_with($r['body'], "\xEF\xBB\xBF") && is_array($csvLines) && count($csvLines) === 2 && ($csvLines[0] ?? '') === 'IP address,Hostname,Type,Manufacturer,Model,Serial,OS,OS version,Firmware,MAC address,Open ports,Sources,LLDP links,Notes' && str_starts_with($csvLines[1] ?? '', '127.0.0.1,lt-smoke-01,') && str_contains($csvLines[1] ?? '', 'Workstations') && str_contains($csvLines[1] ?? '', 'SSH'), 'status ' . $r['status'] . ' headers ' . json_encode($r['headers']) . ' body ' . substr($r['body'], 0, 300));
         $r = req('DELETE', '/api/subnet-scans/' . $subnetScanId, null, $adminJar);
         check('subnet investigation can be removed', $r['status'] === 200 && ($r['json']['ok'] ?? false) === true);
         $r = req('GET', '/api/subnet-scans/' . $subnetScanId, null, $adminJar);
         check('removed subnet investigation returns 404', $r['status'] === 404);
+        $r = req('GET', '/api/subnet-scans/' . $subnetScanId . '/export.csv', null, $adminJar);
+        check('removed subnet investigation CSV export returns 404', $r['status'] === 404, 'status ' . $r['status']);
         $r = req('GET', '/api/capabilities', null, $adminJar);
         check('capabilities report subnet scan on the web form', ($r['json']['subnetScan'] ?? false) === true);
         // Browser database setup and upgrade page for shared hosting.

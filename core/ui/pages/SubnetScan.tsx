@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { CheckCircle2, Clock, Eye, Play, Radar, RefreshCw, ShieldCheck, Trash2, XCircle } from 'lucide-react';
+import { ArrowDownToLine, CheckCircle2, Clock, Eye, Play, Radar, RefreshCw, ShieldCheck, Trash2, XCircle } from 'lucide-react';
 import type { Credential, SubnetScan as SubnetScanRecord, SubnetScanDevice } from '../../model/types';
 import { ASSET_TYPE_LABELS, apiDelete, apiGet, apiPost, formatDuration, formatTime, pluralize, timeAgo } from '../lib/api';
 import { EmptyState, Field, InlineNotice, PageSkeleton, Spinner, cx } from '../components/ui';
@@ -250,6 +250,11 @@ export function SubnetScan() {
                   {selected.status === 'failed' && <XCircle size={13} />}
                   {meta.label}
                 </span>
+              )}
+              {!selectedActive && selected.devices.length > 0 && (
+                <a className="btn btn--dark-ghost btn--sm" href={`/api/subnet-scans/${selected.id}/export.csv`} download>
+                  <ArrowDownToLine size={13} /> Export CSV
+                </a>
               )}
               {can('discovery.run') && !selectedActive && capabilities.subnetScan && (
                 <button type="button" className="btn btn--dark-ghost btn--sm" onClick={() => { setTarget(selected.target); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
