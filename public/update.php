@@ -6,6 +6,15 @@
 
 declare(strict_types=1);
 
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Cache-Control: no-store');
+header('Content-Type: text/html; charset=utf-8');
+
+require_once __DIR__ . '/web-files-check.php';
+sightline_check_web_files(['bootstrap.php', 'setup_web.php', 'updater.php', 'schema.sql']);
+
 require_once __DIR__ . '/../web/bootstrap.php';
 require_once __DIR__ . '/../web/setup_web.php';
 require_once __DIR__ . '/../web/updater.php';
@@ -26,12 +35,6 @@ if (empty($_SESSION['setup_csrf']) || !is_string($_SESSION['setup_csrf'])) {
     $_SESSION['setup_csrf'] = bin2hex(random_bytes(24));
 }
 $csrf = $_SESSION['setup_csrf'];
-
-header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
-header('Referrer-Policy: strict-origin-when-cross-origin');
-header('Cache-Control: no-store');
-header('Content-Type: text/html; charset=utf-8');
 
 $root = dirname(__DIR__);
 $pdo = null;

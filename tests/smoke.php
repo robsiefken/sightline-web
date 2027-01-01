@@ -181,15 +181,23 @@ function smoke_test_setup_missing_web_files(): void
     $proc = null;
     try {
         mkdir($base . '/public', 0700, true);
-        copy(__DIR__ . '/../public/setup.php', $base . '/public/setup.php');
+        foreach (['setup.php', 'update.php', 'web-files-check.php'] as $file) {
+            copy(__DIR__ . '/../public/' . $file, $base . '/public/' . $file);
+        }
         $port = free_port();
         $proc = start_server($phpCli, $base, $port, ['-t', 'public'], [], $logFile);
-        $ch = curl_init("http://127.0.0.1:$port/setup.php");
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
-        $body = (string) curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
-        check('setup page explains missing web folder files', $status === 500 && str_contains($body, 'web/bootstrap.php, web/setup_web.php, web/schema.sql') && str_contains($body, 'Upload the complete') && str_contains($body, 'document root'), "status $status body " . substr($body, 0, 300));
+        $checks = [
+            'setup' => ['web/bootstrap.php, web/setup_web.php, web/schema.sql', 'setup page explains missing web folder files'],
+            'update' => ['web/bootstrap.php, web/setup_web.php, web/updater.php, web/schema.sql', 'update page explains missing web folder files'],
+        ];
+        foreach ($checks as $page => [$missingList, $label]) {
+            $ch = curl_init("http://127.0.0.1:$port/$page.php");
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+            $body = (string) curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_close($ch);
+            check($label, $status === 500 && str_contains($body, $missingList) && str_contains($body, 'Upload the complete') && str_contains($body, 'document root'), "status $status body " . substr($body, 0, 300));
+        }
     } finally {
         if ($proc !== null) {
             stop_server($proc);
