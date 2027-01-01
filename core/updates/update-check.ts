@@ -3,7 +3,7 @@ import type { UpdateStatus } from '../model/updates';
 // Shared update check logic. Each form calls checkForUpdate() with its own
 // public repo and installed version. The check never installs an update.
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 export const UPDATE_INTERVAL_DAYS = 7;
 export const UPDATE_CHECK_INTERVAL_MS = UPDATE_INTERVAL_DAYS * 24 * 60 * 60 * 1000;
 export const DEFAULT_UPDATE_REPO = 'robsiefken/sightline-web';

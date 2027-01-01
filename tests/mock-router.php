@@ -38,14 +38,14 @@ if (str_starts_with($path, '/repos/robsiefken/sightline-web/releases/latest')) {
         exit;
     }
     echo json_encode([
-        'tag_name' => 'v1.2.0',
-        'name' => 'Sightline Web 1.2.0',
-        'html_url' => 'https://github.com/robsiefken/sightline-web/releases/tag/v1.2.0',
+        'tag_name' => 'v1.3.0',
+        'name' => 'Sightline Web 1.3.0',
+        'html_url' => 'https://github.com/robsiefken/sightline-web/releases/tag/v1.3.0',
         'body' => 'Release notes from the mock server.',
         'published_at' => '2026-12-01T00:00:00Z',
         'draft' => false,
         'assets' => [
-            ['name' => 'sightline-web-1.2.0.zip', 'browser_download_url' => 'https://github.com/robsiefken/sightline-web/releases/download/v1.2.0/sightline-web-1.2.0.zip'],
+            ['name' => 'sightline-web-1.3.0.zip', 'browser_download_url' => 'https://github.com/robsiefken/sightline-web/releases/download/v1.3.0/sightline-web-1.3.0.zip'],
         ],
     ]);
     exit;

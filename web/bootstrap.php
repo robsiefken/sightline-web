@@ -5,7 +5,7 @@
 declare(strict_types=1);
 
 const SIGHTLINE_APP_NAME = 'Sightline';
-const SIGHTLINE_VERSION = '1.1.0';
+const SIGHTLINE_VERSION = '1.2.0';
 const SIGHTLINE_UPDATE_REPO = 'robsiefken/sightline-web';
 const SIGHTLINE_SESSION_COOKIE = 'sightline_session';
 const SIGHTLINE_SESSION_TTL = 7 * 24 * 60 * 60;
