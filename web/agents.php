@@ -229,7 +229,7 @@ function site_sync_apply_command_results(string $siteId, $results): int
     return $updated;
 }
 
-// ── Site sync endpoints (called by the Node / portable site app) ─────────────
+// ── Site sync endpoints (called by the portable site app) ───────────────────
 
 function handle_site_sync(): void
 {
