@@ -1,6 +1,6 @@
 <?php
 // Browser page that updates the PHP site directly from GitHub. No download is needed.
-// Open https://your-site/update.php in a browser and sign in as an administrator.
+// Open https://your-site/update.php in a browser and sign in as a Super Admin.
 // The page downloads the latest branch archive on the server, replaces app files,
 // keeps config/ and logs/ in place, and applies database schema updates.
 
@@ -70,7 +70,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $result = ['ok' => false, 'title' => 'Request expired', 'error' => 'Reload this page and try again.'];
     } elseif ($action === 'update') {
         if (!$adminUser) {
-            $result = ['ok' => false, 'title' => 'Administrator sign-in required', 'error' => 'Sign in with an administrator account, then try the update again.'];
+            $result = ['ok' => false, 'title' => 'Super Admin sign-in required', 'error' => 'Sign in with a Super Admin account, then try the update again.'];
         } elseif (!$pdo) {
             $result = ['ok' => false, 'title' => 'Database not reachable', 'error' => $dbError ?: 'Sightline cannot connect to the database.'];
         } else {
@@ -174,8 +174,8 @@ function h(string $value): string
     </div>
   <?php elseif (!$adminUser): ?>
     <div class="card">
-      <h2>Administrator sign in</h2>
-      <p>Sign in with an account that has the Administrator role to update Sightline.</p>
+      <h2>Super Admin sign in</h2>
+      <p>Sign in with an account that has the Super Admin role to update Sightline.</p>
       <div id="login-error" class="notice notice--err" style="display:none"></div>
       <form id="update-login" autocomplete="on">
         <div class="grid">
@@ -184,7 +184,7 @@ function h(string $value): string
         </div>
         <div class="row"><button class="btn btn--primary" type="submit">Sign in</button></div>
       </form>
-      <div class="hint">Other accounts cannot update the site. Ask an administrator to sign in.</div>
+      <div class="hint">Other accounts cannot update the site. Ask a Super Admin to sign in.</div>
     </div>
     <script>
       document.getElementById('update-login').addEventListener('submit', async function (event) {

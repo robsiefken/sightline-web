@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Copy, KeyRound, Play, RadioTower, Trash2 } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, formatDateTime, timeAgo } from '../lib/api';
 import { Field, InlineNotice, Modal, Spinner } from './ui';
+import { useAppActions } from '../lib/app-context';
 
 interface SiteCommand {
   id: string;
@@ -53,6 +54,7 @@ const COMMAND_TYPES: { value: string; label: string; hint: string }[] = [
   { value: 'check_status', label: 'Check status', hint: 'Ping every asset with an IP address at this site from the site app.' },
   { value: 'ping', label: 'Ping host', hint: 'Ping one private host from the site app.' },
   { value: 'run_scan', label: 'Run scan', hint: 'Start a live scan on the site app. Private targets only.' },
+  { value: 'update_app', label: 'Update app', hint: 'Download the latest Windows portable app release, install it on the site app and restart it. Run a sync on the site app to start.' },
 ];
 
 const PROFILE_OPTIONS = [
@@ -79,15 +81,18 @@ function commandDetail(command: SiteCommand): string {
     const profile = typeof command.payload.profile === 'string' ? command.payload.profile : '';
     return target ? `${target}${profile ? ` · ${profile}` : ''}` : '';
   }
+  if (command.type === 'update_app') return 'Latest release from GitHub';
   return 'Site assets with an IP';
 }
 
 /**
- * Remote sites card for the PHP web version. Shows the site apps (Node app or
- * Windows portable app) that sync with this web version, manages site keys,
+ * Remote sites card for the PHP web version. Shows the Windows portable app
+ * instances that sync with this web version, manages site keys,
  * and queues commands for a site. The site app runs them on its next sync.
  */
 export function RemoteSitesCard() {
+  const { can } = useAppActions();
+  const canManageAll = can('users.manage');
   const [items, setItems] = useState<RemoteSite[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -216,7 +221,9 @@ export function RemoteSitesCard() {
       <div className="section-head">
         <div>
           <h2 className="section-title">Remote sites</h2>
-          <p className="page-sub">The Node app and the Windows portable app are the site agents. Each one runs at a site and keeps its own local database. Create a site key, then enter this web URL, the key and the site in that app under Settings → Web sync. The app syncs only its own site&apos;s assets and runs commands queued here for that site.</p>
+          <p className="page-sub">{canManageAll
+            ? 'The Windows portable app is the site agent. It runs at a site and keeps its own local database. Create a site key, then enter this web URL, the key and the site in that app under Settings → Web sync. The app syncs only its own site&apos;s assets and runs commands queued here for that site.'
+            : 'These are the remote sites assigned to your account. You can create or revoke site keys and queue or cancel commands for these sites.'}</p>
         </div>
       </div>
       <div className="card table-card">
@@ -233,14 +240,14 @@ export function RemoteSitesCard() {
                     <Copy size={14} /> {copied === 'key' ? 'Copied' : 'Copy key'}
                   </button>
                 </div>
-                <div className="page-sub">In the Node app or portable app for {newKey.siteName}, open <b>Settings → Web sync</b> and enter these values:</div>
+                <div className="page-sub">In the Windows portable app for {newKey.siteName}, open <b>Settings → Web sync</b> and enter these values:</div>
                 <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{`Web version URL: ${siteUrl}\nSite key: ${newKey.key}\nLocal site for web sync: ${newKey.siteName}`}</pre>
                 <div className="page-sub">Set a sync frequency if the app should sync by itself, or use <b>Sync now</b>. The app needs the web URL and the site key; sync frequency is optional.</div>
               </div>
             </InlineNotice>
           )}
           {items.length === 0 ? (
-            <div className="page-sub">No sites yet. Add a site above, then come back to create its key.</div>
+            <div className="page-sub">{canManageAll ? 'No sites yet. Add a site above, then come back to create its key.' : 'No remote sites are assigned to your account. Ask a Super Admin to assign sites to your user.'}</div>
           ) : (
             <div className="table-scroll">
               <table className="data-table">

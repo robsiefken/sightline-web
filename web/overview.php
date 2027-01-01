@@ -52,7 +52,7 @@ function protocol_health(array $assets): array
         [
             'key' => 'snmp', 'label' => 'SNMP', 'assets' => $countSource('snmp'),
             'status' => 'needs_setup',
-            'detail' => $has('snmp') ? 'SNMP profiles are stored, but live SNMP scans run from the Node app' : 'Live SNMP scans are not available on the PHP site. Use the Node app or portable app.',
+            'detail' => $has('snmp') ? 'SNMP profiles are stored, but live SNMP scans run from the Windows portable app' : 'Live SNMP scans are not available on the PHP site. Use the Windows portable app.',
         ],
         [
             'key' => 'lldp', 'label' => 'LLDP', 'assets' => $lldpCount,
@@ -62,12 +62,12 @@ function protocol_health(array $assets): array
         [
             'key' => 'wmi', 'label' => 'WMI', 'assets' => $countSource('wmi'),
             'status' => 'needs_setup',
-            'detail' => 'WMI probes are not available on the PHP site. Use the Node app or portable app.',
+            'detail' => 'WMI probes are not available on the PHP site. Use the Windows portable app.',
         ],
         [
             'key' => 'ssh', 'label' => 'SSH', 'assets' => $countSource('ssh'),
             'status' => 'needs_setup',
-            'detail' => 'SSH probes are not available on the PHP site. Use the Node app or portable app.',
+            'detail' => 'SSH probes are not available on the PHP site. Use the Windows portable app.',
         ],
         [
             'key' => 'cloud', 'label' => 'Cloud APIs', 'assets' => $countSource('cloud'),

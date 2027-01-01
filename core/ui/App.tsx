@@ -27,9 +27,10 @@ import { applyTheme, cacheTheme, readCachedTheme, THEME_STORAGE_PREFIX } from '.
 
 interface ToastItem { id: number; message: string; kind: ToastKind }
 
-function firstAllowedPath(can: (permission: Permission) => boolean): string | null {
+function firstAllowedPath(can: (permission: Permission) => boolean, isPhp: boolean): string | null {
   if (can('inventory.view')) return '/';
   if (can('users.manage')) return '/users';
+  if (isPhp && can('sites.manage')) return '/settings';
   if (can('discovery.view') || can('discovery.run')) return '/discovery';
   if (can('integrations.view') || can('integrations.manage')) return '/integrations';
   if (can('findings.manage')) return '/findings';
@@ -185,7 +186,8 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
   const actions = useMemo(() => ({ openScan, toast, refreshTick, bumpRefresh, user, can, setTheme, logout }), [openScan, toast, refreshTick, bumpRefresh, user, can, setTheme, logout]);
 
   const canInventory = can('inventory.view');
-  const homePath = firstAllowedPath(can);
+  const isPhp = capabilities.form === 'php';
+  const homePath = firstAllowedPath(can, isPhp);
 
   const denied = (
     <div className="page-stack">
@@ -193,7 +195,7 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
         <EmptyState
           icon={<Lock size={28} />}
           title="You do not have permission to view this page"
-          description="Ask an administrator to update your role if you need access."
+          description="Ask a Super Admin to update your role if you need access."
           action={homePath ? <Link to={homePath} className="btn btn--primary">Go to my home page</Link> : undefined}
         />
       </div>
@@ -216,7 +218,7 @@ function AuthenticatedApp({ user, onLogout, onThemeChange }: { user: AuthUser; o
           <Route path="integrations" element={can('integrations.view') || can('integrations.manage') ? <Integrations /> : denied} />
           <Route path="findings" element={canInventory || can('findings.manage') ? <Findings /> : denied} />
           <Route path="reports" element={canInventory ? <Reports /> : denied} />
-          <Route path="settings" element={can('users.manage') ? <Settings /> : denied} />
+          <Route path="settings" element={can('users.manage') || (isPhp && can('sites.manage')) ? <Settings /> : denied} />
           <Route path="users" element={can('users.manage') ? <UsersRoles /> : denied} />
           <Route path="*" element={homePath ? <Navigate to={homePath} replace /> : denied} />
         </Route>

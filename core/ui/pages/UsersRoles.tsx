@@ -3,7 +3,7 @@ import { Check, KeyRound, LogOut, Pencil, RotateCcw, Shield, ShieldCheck, Trash2
 import type { Permission, Role, User, UserSession } from '../../model/auth';
 import { ALL_PERMISSIONS, BUILTIN_ROLES, PASSWORD_HINT, PERMISSIONS, ROLE_IDS, isStrongPassword, isValidEmail, passwordError } from '../../model/auth';
 import { apiDelete, apiGet, apiPatch, apiPost, formatDate, formatDateTime, pluralize, timeAgo } from '../lib/api';
-import { useAppActions } from '../lib/app-context';
+import { useAppActions, useCapabilities } from '../lib/app-context';
 import { scrollModalToTop } from '../lib/modal-scroll';
 import { ConfirmDialog, EmptyState, Field, InlineNotice, Modal, PageSkeleton, Spinner, cx } from '../components/ui';
 
@@ -507,15 +507,32 @@ function UserModal({ existing, roles, isSelf, onClose, onSaved }: {
   onClose: () => void;
   onSaved: (user: User) => void;
 }) {
+  const capabilities = useCapabilities();
+  const siteManagementEnabled = capabilities.form === 'php';
   const [displayName, setDisplayName] = useState(existing?.displayName ?? '');
   const [username, setUsername] = useState(existing?.username ?? '');
   const defaultRole = existing?.roleId ?? roles.find((role) => role.id === ROLE_IDS.viewer)?.id ?? roles[0]?.id ?? '';
   const [roleId, setRoleId] = useState(defaultRole);
+  const [siteIds, setSiteIds] = useState<string[]>(existing?.siteIds ?? []);
+  const [sites, setSites] = useState<{ id: string; name: string }[]>([]);
   const [password, setPassword] = useState('');
   const [enabled, setEnabled] = useState(existing?.enabled ?? true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const selectedRole = roles.find((role) => role.id === roleId);
+  const needsSiteAssignments = siteManagementEnabled && !!selectedRole?.permissions.includes('sites.manage');
+
+  useEffect(() => {
+    if (!siteManagementEnabled) return;
+    apiGet<{ items: { id: string; name: string }[] }>('/api/sites')
+      .then((res) => setSites(res.items))
+      .catch(() => setSites([]));
+  }, [siteManagementEnabled]);
+
+  function toggleSite(siteId: string) {
+    setSiteIds((prev) => (prev.includes(siteId) ? prev.filter((id) => id !== siteId) : [...prev, siteId]));
+  }
 
   function showError(message: string) {
     setError(message);
@@ -537,6 +554,7 @@ function UserModal({ existing, roles, isSelf, onClose, onSaved }: {
         const res = await apiPatch<{ user: User }>(`/api/users/${existing.id}`, {
           displayName: displayName.trim(),
           ...(isSelf ? {} : { roleId, enabled }),
+          ...(siteManagementEnabled ? { siteIds: needsSiteAssignments ? siteIds : [] } : {}),
           ...(password ? { password } : {}),
         });
         onSaved(res.user);
@@ -545,6 +563,7 @@ function UserModal({ existing, roles, isSelf, onClose, onSaved }: {
           username: username.trim(),
           displayName: displayName.trim(),
           roleId,
+          ...(siteManagementEnabled ? { siteIds: needsSiteAssignments ? siteIds : [] } : {}),
           password,
           enabled,
         });
@@ -586,6 +605,24 @@ function UserModal({ existing, roles, isSelf, onClose, onSaved }: {
             <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={existing ? 'Leave empty to keep it' : 'At least 8 characters'} autoComplete="new-password" maxLength={200} />
           </Field>
         </div>
+        {needsSiteAssignments && (
+          <div className="field">
+            <span className="field__label">Assigned remote sites</span>
+            <div className="page-sub" style={{ marginBottom: 8 }}>This user can manage only the remote sites you select.</div>
+            {sites.length === 0 ? (
+              <div className="page-sub">No sites yet. Add sites in Settings first.</div>
+            ) : (
+              <div className="perm-grid">
+                {sites.map((site) => (
+                  <label className={cx('perm-option', siteIds.includes(site.id) && 'perm-option--active')} key={site.id}>
+                    <input type="checkbox" checked={siteIds.includes(site.id)} onChange={() => toggleSite(site.id)} />
+                    <span><strong>{site.name}</strong></span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <label className={cx('check-row', isSelf && 'check-row--muted')} title={isSelf ? 'You cannot disable your own account.' : undefined}>
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} disabled={isSelf} />
           <span><strong>Account is active</strong><small>{isSelf ? 'You cannot disable your own account.' : 'Disabled users cannot sign in. Their sessions end immediately.'}</small></span>

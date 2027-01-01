@@ -1,25 +1,18 @@
 # Sightline Web (PHP + MySQL)
 
-Sightline Web is the PHP website form of Sightline. It shows the same shared UI as the Node.js app and stores all data in a MySQL database. It has local login, users, roles and permissions, asset inventory, findings, reports, website monitors, network tools, remote site sync and update checks.
+Sightline Web is the PHP website form of Sightline. It stores all data in a MySQL database. It has local login, users, roles and permissions, asset inventory, findings, reports, website monitors, network tools, remote site sync and update checks.
 
-The PHP site cannot see a site's local network from a web server. The **Node app** and the **Windows portable app** are the site agents for their site. They keep all data in a local database, and can optionally sync one site's assets up to this PHP site over HTTPS with a site key. The web version can also queue commands for a remote site; the site app downloads and runs them on its next sync.
+The PHP site cannot see a site's local network from a web server. The **Windows portable app** is the site agent. It keeps all data in a local database, and can optionally sync one site's assets up to this PHP site over HTTPS with a site key. The web version can also queue commands for a remote site; the Windows portable app downloads and runs them on its next sync.
 
 ## Shared core
 
-Sightline has three forms that share one code base:
+Sightline has two forms that share one code base:
 
-- Node.js app: `https://github.com/robsiefken/sightline` (source of the shared core)
 - Portable Windows app: `https://github.com/robsiefken/sightline-portable`
 - PHP website (this repo): `https://github.com/robsiefken/sightline-web`
-- Site agents: the Node app and the portable Windows app (optional web sync)
+- Site agent: the Windows portable app (optional web sync)
 
-This repo contains `core/` (a copy of the shared module: data model, status/ping logic, discovery logic, update check and the React UI source) and `public/` (the shared UI built from `core/ui`). Make shared changes only in `robsiefken/sightline` `core/`, build the UI there, then run:
-
-```bash
-node scripts/sync-core.mjs ../sightline
-```
-
-That copies `core/` and the rebuilt `dist/` (into `public/`) from a sibling sightline checkout. The PHP backend is specific to this website form.
+This repo contains `core/` (the shared module: data model, status/ping logic, discovery logic, update check and the React UI source) and `public/` (the shared UI built from `core/ui`). The PHP backend is specific to this website form.
 
 ## Requirements
 
@@ -28,7 +21,7 @@ That copies `core/` and the rebuilt `dist/` (into `public/`) from a sibling sigh
 - A web server (Apache, Nginx) or the PHP built-in server for testing
 - HTTPS on the public site URL (the site app sends its site key over HTTPS)
 
-No Composer and no Node.js are needed on the web server.
+No Composer is needed on the web server.
 
 ## Quick start
 
@@ -46,7 +39,7 @@ The script:
 - connects to MySQL and prints a clear OK or FAIL line at each step,
 - creates the database (`utf8mb4`),
 - creates all tables from `web/schema.sql`,
-- seeds the built-in roles (Administrator, Technician, Viewer), 10 device types and 6 categories,
+- seeds the built-in roles (Super Admin, Site Admin, Technician, Viewer), 10 device types and 6 categories,
 - writes `config/config.php` with the database settings and a generated 64-hex app key (mode 0600; do not commit it),
 - prints the next steps.
 
@@ -57,9 +50,9 @@ Options: `--host`, `--port`, `--name`, `--user`, `--password`, `--app-key <64 he
 If your hosting service does not give you a terminal, open `https://your-site/setup.php` in a browser instead of step 3.
 
 - **New install:** enter the database host, port, database name, user and password from your hosting control panel, then select **Create tables and finish setup**. The page creates the database when the user is allowed to do so, creates all tables from `web/schema.sql`, adds the built-in roles, device types and categories, generates the app key and writes `config/config.php`. If the server cannot write that file, the page shows the content to paste into `config/config.php` with your hosting file manager.
-- **Existing install (upgrade):** sign in at the site with an Administrator account, then open `/setup.php` and select **Update database**. The page adds missing tables and default rows and keeps all existing data.
-- **Update app files:** open `/update.php` as an Administrator to get the latest files and schema directly from GitHub without a download. See **Direct update from GitHub** below.
-- **Security:** this page is open only when the site has no user accounts yet. After the first administrator account exists, it requires an administrator sign-in. Keep `setup.php` private, or remove it after setup if you do not need future in-browser upgrades. The command line script `scripts/setup.php` still works on servers with shell access.
+- **Existing install (upgrade):** sign in at the site with a Super Admin account, then open `/setup.php` and select **Update database**. The page adds missing tables and default rows and keeps all existing data.
+- **Update app files:** open `/update.php` as a Super Admin to get the latest files and schema directly from GitHub without a download. See **Direct update from GitHub** below.
+- **Security:** this page is open only when the site has no user accounts yet. After the first Super Admin account exists, it requires a Super Admin sign-in. Keep `setup.php` private, or remove it after setup if you do not need future in-browser upgrades. The command line script `scripts/setup.php` still works on servers with shell access.
 
 4. Start the site. For a quick test with the PHP built-in server:
 
@@ -67,7 +60,7 @@ If your hosting service does not give you a terminal, open `https://your-site/se
 php -S 0.0.0.0:8080 -t public public/router.php
 ```
 
-Open `http://localhost:8080` and create the first administrator account on the first-run setup screen.
+Open `http://localhost:8080` and create the first Super Admin account on the first-run setup screen.
 
 ### Apache
 
@@ -100,26 +93,28 @@ Do **not** expose `config/`, `web/` or `scripts/` through the web server. Only `
 
 ## Features
 
-The same shared UI and API contract as the Node app:
+The shared UI and API contract:
 
-- **Login and users:** first-run administrator setup, email login, HTTP-only session cookie (7 days), logout, change own password (signs out other sessions), theme. Users & roles with the same permission checks as the Node app (Administrator, Technician, Viewer plus custom roles). The server checks every permission on every API request.
+- **Login and users:** first-run Super Admin setup, email login, HTTP-only session cookie (7 days), logout, change own password (signs out other sessions), theme. Users & roles (Super Admin, Site Admin, Technician, Viewer plus custom roles). Super Admin can manage the web version and all remote sites. Site Admin can fully manage only the remote sites assigned to that user. The server checks every permission on every API request.
 - **Inventory:** assets list with search, filters, sort and paging; manual add; full asset detail with findings and activity; admin-only system fields; bulk site move; pending scan changes (accept or dismiss); CSV and JSON export; categories, device types, sites, people, departments and manufacturers.
 - **Findings and reports:** findings list, summary, resolve/reopen; the Overview/Reports page (stats, distributions, recent assets/scans/activity, attention list, protocol health).
-- **Discovery:** scans page with live **SSH** scans. A live SSH scan is queued and a background CLI worker (`scripts/scan-worker.php`, started by the web server) checks TCP port 22 (or the port in the SSH profile) on the target, opens an SSH session with the bundled phpseclib 3 library, runs one read-only shell probe and adds or updates the asset (manual fields stay in place). When the target is an IP range or CIDR block, new devices stay out of the inventory and show up in the **Found devices** card on the scan page. Select **Add** for each company device, or **Dismiss** for guest and other devices. Existing assets are still refreshed. The target is limited to 1024 addresses. The **Subnet scan** page runs read-only subnet investigations with a background PHP worker (`scripts/subnet-worker.php`): it probes common TCP ports across a private subnet of up to 1024 addresses and uses a saved SSH profile (when selected) for OS and hardware facts. Found devices show in the page and history only, never in the inventory. **Export CSV** downloads the devices from the selected investigation as a CSV file. Live SNMP, LLDP and WMI scans run in the Node app or portable app; the UI marks those protocols as not available on the web form.
+- **Discovery:** scans page with live **SSH** scans. A live SSH scan is queued and a background CLI worker (`scripts/scan-worker.php`, started by the web server) checks TCP port 22 (or the port in the SSH profile) on the target, opens an SSH session with the bundled phpseclib 3 library, runs one read-only shell probe and adds or updates the asset (manual fields stay in place). When the target is an IP range or CIDR block, new devices stay out of the inventory and show up in the **Found devices** card on the scan page. Select **Add** for each company device, or **Dismiss** for guest and other devices. Existing assets are still refreshed. The target is limited to 1024 addresses. The **Subnet scan** page runs read-only subnet investigations with a background PHP worker (`scripts/subnet-worker.php`): it probes common TCP ports across a private subnet of up to 1024 addresses and uses a saved SSH profile (when selected) for OS and hardware facts. Found devices show in the page and history only, never in the inventory. **Export CSV** downloads the devices from the selected investigation as a CSV file. Live SNMP, LLDP and WMI scans run in the Windows portable app; the UI marks those protocols as not available on the web form.
 - **Website monitors:** add, edit, pause, delete and check now; HTTP 200–399 is up; response time, 24-hour uptime, recent checks, HTTPS certificate expiry, down/recovery alerts and the alert menu.
 - **Network tools:** DNS lookup, URL status, WHOIS/RDAP, TCP port check, ping and traceroute run from the PHP server with PHP functions and `ping`/`traceroute` commands.
-- **Integrations:** credential profiles and cloud accounts are stored with secrets encrypted (AES-256-GCM with the app key) and never shown again. SSH credential profiles can be tested against a host. SNMP and WMI credential tests, cloud sync, SSH/telnet terminals, remote power actions, the Windows command runner and Shared Contacts are **not available on the PHP site**; the UI hides them or marks them as available only in the Node app or portable app. The UI reads `/api/capabilities` to know what this form can run.
+- **Integrations:** credential profiles and cloud accounts are stored with secrets encrypted (AES-256-GCM with the app key) and never shown again. SSH credential profiles can be tested against a host. SNMP and WMI credential tests, cloud sync, SSH/telnet terminals, remote power actions, the Windows command runner and Shared Contacts are **not available on the PHP site**; the UI hides them or marks them as available only in the Windows portable app. The UI reads `/api/capabilities` to know what this form can run.
 - **Device images:** an asset page looks up a product photo by manufacturer and model (Brave if a key is set, then Openverse, then Wikimedia Commons), keeps only results that name the model, and caches the image in the asset row. A failed lookup is remembered for 10 minutes by default.
 - **Remote sites:** site keys, site app sync and queued commands for a remote site (see below).
 - **Update check:** once a week and from **Settings → Check for updates** (see below).
 
 ## Remote sites (site app sync and queued commands)
 
-The Node.js app and the Windows portable app are the site agents. Each one runs at a site and keeps all data in its local SQLite database. The link to the web version is optional; the app works fully offline.
+The Windows portable app is the site agent. It runs at a site and keeps all data in its local SQLite database. The link to the web version is optional; the app works fully offline.
 
-1. In Sightline Web, open **Settings → Remote sites** and create a site key (or use the API with an administrator session: `POST /api/sites/:id/agent-key`, body `{}`). The response shows a new key `sk_...` **once**. Store it safely. The site stores only a SHA-256 hash and a short prefix.
-2. In the Node app or portable app at the site, open **Settings → Web sync**. Enter the web URL, the site key, choose the local site this app represents, and set a sync frequency. The frequency is optional (0 = manual sync only). Use **Sync now** to test.
+1. In Sightline Web, open **Settings → Remote sites** and create a site key (or use the API with a Super Admin session, or a Site Admin session for an assigned site: `POST /api/sites/:id/agent-key`, body `{}`). The response shows a new key `sk_...` **once**. Store it safely. The site stores only a SHA-256 hash and a short prefix.
+2. In the Windows portable app at the site, open **Settings → Web sync**. Enter the web URL, the site key, choose the local site this app represents, and set a sync frequency. The frequency is optional (0 = manual sync only). Use **Sync now** to test.
 3. When the app syncs, it sends only the assets assigned to the chosen local site and receives queued commands for that site.
+
+The web version can queue **Update app** for a site. On the next sync, the Windows portable app checks GitHub for the latest `robsiefken/sightline-portable` release, downloads the release zip, installs the new files while keeping `data/` and `logs/`, posts the result, and starts again. The app folder must be writable.
 
 Site-sync endpoints on this site (all require the `X-Site-Key` header; the app checks the HTTPS certificate):
 
@@ -131,21 +126,22 @@ Command types the site app runs locally:
 - `check_status` (payload `{}`): pings the site's own assets with an IP address and updates their status.
 - `ping` (payload `{host}`): pings one private IPv4 address, loopback or hostname.
 - `run_scan` (payload `{target, profile, protocols?}`): starts a live scan on the site app. Private targets only.
+- `update_app` (payload `{}`): downloads the latest Windows portable app release from GitHub, installs it over the app folder (keeps `data/` and `logs/`) and restarts the app. The command result says the new version, or that the app is already up to date.
 
-Web management API (admin session, `users.manage`): `GET /api/agents` (site keys, last sync status, queued count, recent commands), `POST /api/sites/:id/agent-key`, `DELETE /api/sites/:id/agent-key` (revoke), `POST /api/site-commands` (body `{siteId, type, payload}`), `DELETE /api/site-commands/:id` (cancel a queued command).
+Web management API: Super Admin (`users.manage`) can manage all remote sites. Site Admin (`sites.manage`) can manage only the sites assigned to that user. Endpoints: `GET /api/agents` (site keys, last sync status, queued count, recent commands), `POST /api/sites/:id/agent-key`, `DELETE /api/sites/:id/agent-key` (revoke), `POST /api/site-commands` (body `{siteId, type, payload}`), `DELETE /api/site-commands/:id` (cancel a queued command). Assign remote sites to a Site Admin user in **Users & roles**; the user record accepts `siteIds` as a list of site IDs.
 
 The old standalone agent API (`/api/agent/config`, `/api/agent/heartbeat`, `/api/agent/results`) is removed. Existing installs must run the database setup again (open `/setup.php` and select **Update database**, or run `php scripts/setup.php` again) to add the `site_commands`, `scan_candidates` and `subnet_scans` tables. The `robsiefken/sightline-agent` repo is no longer needed.
 
 ## Direct update from GitHub (no download, no command line)
 
-Open `https://your-site/update.php` in a browser and sign in as an Administrator. Select **Update now**.
+Open `https://your-site/update.php` in a browser and sign in as a Super Admin. Select **Update now**.
 
 - The server downloads the latest branch archive (`main` by default) of `robsiefken/sightline-web` from GitHub directly. You do not download a file to your computer and you do not need a terminal.
 - It unpacks the archive with the PHP ZipArchive extension when it is available, and falls back to pure PHP when ZipArchive is missing (the curl extension is needed, plus zlib for the fallback). It validates the files, backs up files it will replace, copies the new app files and runs the database schema and default seed rows. Existing data stays in place.
 - It keeps `config/`, `logs/`, `storage/` and `data/` untouched. Other files you added outside the repo files also stay.
 - If a step fails, the page restores the backed-up old files and shows the error. The app folder must be writable by PHP; a permission error names the file or folder to fix in your hosting control panel.
 - The installed commit is saved in the `app_settings` table. The page shows the installed commit, the latest GitHub commit and whether they match. Use **Check and update again** to reinstall the same commit and repair changed files.
-- Only accounts with the `users.manage` permission (Administrator) can open the update controls. Other users see the sign-in form only. Keep `update.php` private, or remove it if you do not want in-browser updates.
+- Only accounts with the `users.manage` permission (Super Admin) can open the update controls. Other users see the sign-in form only. Keep `update.php` private, or remove it if you do not want in-browser updates.
 - `SIGHTLINE_UPDATE_BRANCH` overrides the branch (default `main`). `SIGHTLINE_GITHUB_TOKEN` is optional and raises the GitHub API rate limit. `SIGHTLINE_UPDATE_REPO` and `SIGHTLINE_UPDATE_API_BASE` work the same way as for the update check.
 
 ## Update check
@@ -311,7 +307,6 @@ public/update.php   browser page to update app files directly from GitHub
 scripts/cron.php    scheduled monitor checks, update check, due schedules
 scripts/scan-worker.php  background worker for live SSH scans
 scripts/subnet-worker.php  background worker for read-only subnet investigations
-scripts/sync-core.mjs  copy core/ (+ built UI) from a sibling sightline checkout
 vendor/phpseclib/   bundled phpseclib 3 library (MIT) for SSH scans
 logs/scan-worker.log  worker errors (created on first use, gitignored)
 tests/smoke.php     end-to-end smoke test (starts its own servers)
@@ -322,16 +317,16 @@ config/config.php   created by setup (gitignored)
 
 ## Known limits of the PHP form
 
-These features stay on the Node.js app or portable app. The shared UI reads `/api/capabilities` and hides or marks them, so the PHP site does not show buttons that always fail.
+These features stay on the Windows portable app. The shared UI reads `/api/capabilities` and hides or marks them, so the PHP site does not show buttons that always fail.
 
-- **Live scans:** the PHP site runs live **SSH** scans only. Live SNMP, LLDP and WMI scans (and WMI/Windows actions) need the Node app or portable app. The scan dialog disables those protocols for live scans and says why; the API rejects them with a 400 message.
+- **Live scans:** the PHP site runs live **SSH** scans only. Live SNMP, LLDP and WMI scans (and WMI/Windows actions) need the Windows portable app. The scan dialog disables those protocols for live scans and says why; the API rejects them with a 400 message.
 - **SSH scan worker:** the web server must be able to start a PHP CLI process (`exec`, `proc_open` or `popen`) and run `scripts/scan-worker.php`. If not, `/api/capabilities` reports that live scans are not available and the UI says so. Worker errors go to `logs/scan-worker.log`.
-- **Credential tests:** SSH profiles can be tested on the PHP site. The Test button for SNMP and WMI profiles is replaced by a "Test in Node app" tag.
-- **Scheduled discovery:** the schedules section is replaced by a note; schedules run in the Node app or portable app. The API still stores schedules for compatibility.
-- **Cloud sync:** cloud accounts can be listed and removed, but Connect and Sync now are hidden and account status shows "Saved only". Cloud sync runs in the Node app or portable app.
+- **Credential tests:** SSH profiles can be tested on the PHP site. The Test button for SNMP and WMI profiles is replaced by a "Test in portable app" tag.
+- **Scheduled discovery:** the schedules section is replaced by a note; schedules run in the Windows portable app. The API still stores schedules for compatibility.
+- **Cloud sync:** cloud accounts can be listed and removed, but Connect and Sync now are hidden and account status shows "Saved only". Cloud sync runs in the Windows portable app.
 - **Terminals and Windows actions:** SSH/Telnet terminals, remote Windows power actions and the Windows command runner are hidden, with a note on Network Tools. Asset pages already hide their buttons through the API flags.
 - **Shared Contacts:** the nav is hidden and the route shows a note that it is not available on the web form.
-- **Website ping/LLDP status checks** use the **site app** (the PHP server cannot reach a site LAN). Queue a **Check status** command under **Settings → Remote sites**, or run it in the Node app or portable app. The **Check status** button on an asset page says this.
+- **Website ping/LLDP status checks** use the **site app** (the PHP server cannot reach a site LAN). Queue a **Check status** command under **Settings → Remote sites**, or run it in the Windows portable app. The **Check status** button on an asset page says this.
 - Printer-health collection (Printer MIB reads) is not available on the PHP site.
 
 ## License

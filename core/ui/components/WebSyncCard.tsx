@@ -43,7 +43,7 @@ const FREQUENCIES: { value: number; label: string }[] = [
 ];
 
 /**
- * Web sync settings for the Node app and the portable app.
+ * Web sync settings for the Windows portable app.
  * The app keeps all data in its local database. With a web URL, site key and
  * local site set, it syncs only that site's assets and runs commands queued on
  * the PHP web version for that site.

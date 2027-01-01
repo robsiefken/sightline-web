@@ -1,7 +1,7 @@
 <?php
 // Remote site sync API (site-key auth), queued site commands, and site key management.
-// The Node app and the Windows portable app are the site agents. They keep all data
-// in their local database and sync one site's assets up with a site key. The web
+// The Windows portable app is the site agent. It keeps all data in its local
+// database and syncs one site's assets up with a site key. The web
 // version can queue commands for a site; the site app downloads and runs them on sync.
 
 declare(strict_types=1);
@@ -10,6 +10,7 @@ const SITE_SYNC_COMMAND_TYPES = [
     'check_status' => 'Check status',
     'ping' => 'Ping host',
     'run_scan' => 'Run scan',
+    'update_app' => 'Update app',
 ];
 const SITE_SYNC_MAX_ASSETS = 2000;
 const SITE_SYNC_MAX_COMMANDS = 20;
@@ -359,17 +360,57 @@ function site_command_from_row(array $row): array
     ];
 }
 
+function remote_site_access_all(array $user): bool
+{
+    return in_array('users.manage', $user['permissions'] ?? [], true);
+}
+
+function remote_site_access_allowed(array $user, string $siteId): bool
+{
+    if (remote_site_access_all($user)) {
+        return true;
+    }
+    $row = db_one('SELECT 1 AS ok FROM user_sites WHERE user_id = ? AND site_id = ?', [$user['id'], $siteId]);
+    return $row !== null;
+}
+
+function require_remote_site_access(array $user, string $siteId): void
+{
+    if (!remote_site_access_allowed($user, $siteId)) {
+        throw new HttpError(403, 'You do not have permission to manage this remote site.');
+    }
+}
+
 function handle_agents_list(): void
 {
-    require_permission('users.manage');
+    $user = require_any_permission(['users.manage', 'sites.manage']);
+    $params = [];
+    $where = '';
+    if (!remote_site_access_all($user)) {
+        $allowed = db_all('SELECT site_id FROM user_sites WHERE user_id = ?', [$user['id']]);
+        $siteIds = array_map(static fn (array $r): string => (string) $r['site_id'], $allowed);
+        if (!$siteIds) {
+            json_out(['items' => []]);
+            return;
+        }
+        $marks = implode(', ', array_fill(0, count($siteIds), '?'));
+        $where = "WHERE s.id IN ($marks)";
+        $params = $siteIds;
+    }
     $rows = db_all(
         'SELECT s.id AS site_id, s.name AS site_name, sa.key_prefix, sa.last_seen_at, sa.agent_version, sa.last_ip, sa.last_error,
                 (SELECT COUNT(*) FROM assets a WHERE a.site_id = s.id AND a.ip IS NOT NULL AND TRIM(a.ip) != "") AS assets_with_ip,
                 (SELECT COUNT(*) FROM site_commands c WHERE c.site_id = s.id AND c.status = "queued") AS queued_count
-         FROM sites s LEFT JOIN site_agents sa ON sa.site_id = s.id
-         ORDER BY s.name ASC'
+         FROM sites s LEFT JOIN site_agents sa ON sa.site_id = s.id ' . $where . ' ORDER BY s.name ASC',
+        $params
     );
-    $commandRows = db_all("SELECT * FROM site_commands ORDER BY created_at DESC LIMIT 400");
+    $rowSiteIds = array_map(static fn (array $r): string => (string) $r['site_id'], $rows);
+    if (!$rowSiteIds) {
+        json_out(['items' => []]);
+        return;
+    }
+    $marks = implode(', ', array_fill(0, count($rowSiteIds), '?'));
+    $commandRows = db_all("SELECT * FROM site_commands WHERE site_id IN ($marks) ORDER BY created_at DESC LIMIT 400", $rowSiteIds);
     $commandsBySite = [];
     foreach ($commandRows as $row) {
         $commandsBySite[$row['site_id']][] = site_command_from_row($row);
@@ -396,11 +437,12 @@ function handle_agents_list(): void
 
 function handle_site_agent_key_create(string $siteId): void
 {
-    require_permission('users.manage');
+    $user = require_any_permission(['users.manage', 'sites.manage']);
     $site = db_one('SELECT * FROM sites WHERE id = ?', [$siteId]);
     if (!$site) {
         throw new HttpError(404, 'Site not found.');
     }
+    require_remote_site_access($user, $siteId);
     $key = 'sk_' . bin2hex(random_bytes(24));
     $prefix = substr($key, 0, 12);
     $hash = hash('sha256', $key);
@@ -416,11 +458,12 @@ function handle_site_agent_key_create(string $siteId): void
 
 function handle_site_agent_key_delete(string $siteId): void
 {
-    require_permission('users.manage');
+    $user = require_any_permission(['users.manage', 'sites.manage']);
     $site = db_one('SELECT * FROM sites WHERE id = ?', [$siteId]);
     if (!$site) {
         throw new HttpError(404, 'Site not found.');
     }
+    require_remote_site_access($user, $siteId);
     q('DELETE FROM site_agents WHERE site_id = ?', [$siteId]);
     add_activity('system', 'Site sync key revoked', $site['name']);
     json_out(['ok' => true]);
@@ -471,16 +514,17 @@ function site_command_scan_target($value): string
 
 function handle_site_command_queue(): void
 {
-    $user = require_permission('users.manage');
+    $user = require_any_permission(['users.manage', 'sites.manage']);
     $body = read_json_body();
     $siteId = is_string($body['siteId'] ?? null) ? trim($body['siteId']) : '';
     $site = $siteId !== '' ? db_one('SELECT * FROM sites WHERE id = ?', [$siteId]) : null;
     if (!$site) {
         throw new HttpError(404, 'Site not found.');
     }
+    require_remote_site_access($user, $siteId);
     $type = is_string($body['type'] ?? null) ? trim($body['type']) : '';
     if (!isset(SITE_SYNC_COMMAND_TYPES[$type])) {
-        throw new HttpError(400, 'Choose a command type: check_status, ping or run_scan.');
+        throw new HttpError(400, 'Choose a command type: check_status, ping, run_scan or update_app.');
     }
     $input = is_array($body['payload'] ?? null) ? $body['payload'] : [];
     $payload = [];
@@ -510,11 +554,12 @@ function handle_site_command_queue(): void
 
 function handle_site_command_delete(string $id): void
 {
-    require_permission('users.manage');
+    $user = require_any_permission(['users.manage', 'sites.manage']);
     $row = db_one('SELECT * FROM site_commands WHERE id = ?', [$id]);
     if (!$row || $row['status'] !== 'queued') {
         throw new HttpError(404, 'Command not found or already delivered to the site app.');
     }
+    require_remote_site_access($user, (string) $row['site_id']);
     q("DELETE FROM site_commands WHERE id = ? AND status = 'queued'", [$id]);
     json_out(['ok' => true]);
 }

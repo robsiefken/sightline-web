@@ -1,6 +1,6 @@
 <?php
 // Read-only network tools that run from the PHP server.
-// Local-network discovery (ping status, LLDP) for sites runs on the Node app or portable app at the site.
+// Local-network discovery (ping status, LLDP) for sites runs on the Windows portable app at the site.
 
 declare(strict_types=1);
 
@@ -410,5 +410,5 @@ function handle_tool_ssh_credentials(): void
 function handle_tool_terminal_unavailable(): void
 {
     require_permission('inventory.manage');
-    throw new HttpError(501, 'Terminal sessions are not available on the PHP site. Use the Node app or portable app for terminals.');
+    throw new HttpError(501, 'Terminal sessions are not available on the PHP site. Use the Windows portable app for terminals.');
 }

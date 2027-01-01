@@ -109,15 +109,31 @@ function web_setup_drop_legacy_columns(PDO $pdo): int
 function web_setup_seed_defaults(PDO $pdo): void
 {
     $now = gmdate('Y-m-d\TH:i:s') . '.000Z';
-    $allPermissions = ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view', 'integrations.manage', 'users.manage'];
+    $allPermissions = ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view', 'integrations.manage', 'users.manage', 'sites.manage'];
     $roles = [
-        ['role_admin', 'Administrator', 'Full access to inventory, discovery, integrations and access control.', $allPermissions],
+        ['role_admin', 'Super Admin', 'Full access to the web version and all remote sites, including inventory, discovery, integrations and access control.', $allPermissions],
+        ['role_site_admin', 'Site Admin', 'Can fully manage the remote sites assigned to this user.', ['sites.manage']],
         ['role_technician', 'Technician', 'Can discover devices, edit inventory and resolve findings. Cannot manage users or saved credentials.', ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view']],
         ['role_viewer', 'Viewer', 'Read-only access to the overview, assets, findings and reports.', ['inventory.view']],
     ];
     $roleStmt = $pdo->prepare('INSERT IGNORE INTO roles (id, name, description, permissions, is_builtin, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
     foreach ($roles as [$id, $roleName, $description, $permissions]) {
         $roleStmt->execute([$id, $roleName, $description, json_encode($permissions), $now, $now]);
+    }
+    $legacyAdmin = $pdo->query("SELECT name, description, permissions FROM roles WHERE id = 'role_admin'")->fetch(PDO::FETCH_ASSOC);
+    if ($legacyAdmin && $legacyAdmin['name'] === 'Administrator') {
+        $permissions = json_decode((string) $legacyAdmin['permissions'], true);
+        if (!is_array($permissions)) {
+            $permissions = $allPermissions;
+        }
+        if (!in_array('sites.manage', $permissions, true)) {
+            $permissions[] = 'sites.manage';
+        }
+        $description = $legacyAdmin['description'] === 'Full access to inventory, discovery, integrations and access control.'
+            ? $roles[0][2]
+            : (string) $legacyAdmin['description'];
+        $migrateAdmin = $pdo->prepare('UPDATE roles SET name = ?, description = ?, permissions = ?, updated_at = ? WHERE id = ?');
+        $migrateAdmin->execute(['Super Admin', $description, json_encode(array_values($permissions)), $now, 'role_admin']);
     }
     $deviceTypes = [
         'server' => 'Server', 'laptop' => 'Laptop', 'workstation' => 'Workstation', 'switch' => 'Switch',

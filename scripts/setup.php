@@ -45,7 +45,7 @@ if (isset($options['help'])) {
     echo "Steps after setup:\n";
     echo "  1. Start the site: php -S 0.0.0.0:8080 -t public public/router.php\n";
     echo "     or point Apache/Nginx at the public folder (see README.md).\n";
-    echo "  2. Open the site in a browser and create the first administrator account.\n";
+    echo "  2. Open the site in a browser and create the first Super Admin account.\n";
     exit(0);
 }
 
@@ -142,40 +142,11 @@ try {
     setup_fail('Database setup failed: ' . $e->getMessage());
 }
 
-// Step 3: seed built-in roles (same defaults as core/model/auth.ts).
+// Step 3: seed built-in roles, device types and categories.
 echo "[3/4] Seeding roles, device types and categories ... ";
 try {
-    $now = gmdate('Y-m-d\TH:i:s') . '.000Z';
-    $allPermissions = ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view', 'integrations.manage', 'users.manage'];
-    $roles = [
-        ['role_admin', 'Administrator', 'Full access to inventory, discovery, integrations and access control.', $allPermissions],
-        ['role_technician', 'Technician', 'Can discover devices, edit inventory and resolve findings. Cannot manage users or saved credentials.', ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view']],
-        ['role_viewer', 'Viewer', 'Read-only access to the overview, assets, findings and reports.', ['inventory.view']],
-    ];
-    $roleStmt = $pdo->prepare('INSERT IGNORE INTO roles (id, name, description, permissions, is_builtin, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
-    foreach ($roles as [$id, $roleName, $description, $permissions]) {
-        $roleStmt->execute([$id, $roleName, $description, json_encode($permissions), $now, $now]);
-    }
-    $deviceTypes = [
-        'server' => 'Server', 'laptop' => 'Laptop', 'workstation' => 'Workstation', 'switch' => 'Switch',
-        'router' => 'Router / firewall', 'printer' => 'Printer', 'iot' => 'IoT device', 'storage' => 'Storage',
-        'access_point' => 'Access point', 'unknown' => 'Unclassified',
-    ];
-    $dtStmt = $pdo->prepare('INSERT IGNORE INTO device_types (id, `key`, label, built_in, sort_order, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?)');
-    $sort = 1;
-    foreach ($deviceTypes as $key => $label) {
-        $dtStmt->execute(['dtype_' . $key, $key, $label, $sort++, $now, $now]);
-    }
-    $categories = [
-        ['computers', 'Computers'], ['network', 'Network equipment'], ['printers', 'Printers'],
-        ['iot', 'IoT and sensors'], ['storage', 'Storage'], ['unclassified', 'Unclassified'],
-    ];
-    $catStmt = $pdo->prepare('INSERT IGNORE INTO categories (id, name, built_in, sort_order, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?)');
-    $sort = 1;
-    foreach ($categories as [$id, $catName]) {
-        $catStmt->execute([$id, $catName, $sort++, $now, $now]);
-    }
-    echo "OK (3 roles, 10 device types, 6 categories)\n";
+    web_setup_seed_defaults($pdo);
+    echo "OK (built-in roles, 10 device types, 6 categories)\n";
 } catch (PDOException $e) {
     echo "FAIL\n";
     setup_fail('Seeding failed: ' . $e->getMessage());
@@ -221,8 +192,8 @@ echo "  1. Start the site for a quick test:\n";
 echo "       php -S 0.0.0.0:8080 -t public public/router.php\n";
 echo "     For Apache, point DocumentRoot at the public folder (public/.htaccess rewrites to index.php).\n";
 echo "     For Nginx, set root to public and try_files \$uri \$uri/ /index.php?\$query_string;\n";
-echo "  2. Open the site in a browser and create the first administrator account.\n";
-echo "  3. Add a site, then create a site key in Settings -> Remote sites. In the Node app or\n";
+echo "  2. Open the site in a browser and create the first Super Admin account.\n";
+echo "  3. Add a site, then create a site key in Settings -> Remote sites. In the Windows portable app\n";
 echo "     portable app at the site, open Settings -> Web sync and enter the site URL, site key\n";
 echo "     and local site. Sync frequency is optional.\n";
 echo "  4. Optional cron: php scripts/cron.php  (website checks, weekly update check, schedules).\n";

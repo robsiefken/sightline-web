@@ -1,5 +1,5 @@
 -- Sightline web database schema for MySQL 8.0+ / MariaDB 10.6+.
--- The data model matches the shared core (core/model/types.ts) and the Node app.
+-- The data model matches the shared core (core/model/types.ts).
 -- Run scripts/setup.php to create the database, apply this file and seed defaults.
 
 CREATE TABLE IF NOT EXISTS roles (
@@ -50,7 +50,18 @@ CREATE TABLE IF NOT EXISTS sites (
   UNIQUE KEY uq_sites_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- One site key per site for the remote site app (Node app or Windows portable app). The key is stored as a SHA-256 hash.
+-- Remote sites assigned to a Site Admin user.
+CREATE TABLE IF NOT EXISTS user_sites (
+  user_id VARCHAR(64) NOT NULL,
+  site_id VARCHAR(64) NOT NULL,
+  created_at VARCHAR(32) NOT NULL,
+  PRIMARY KEY (user_id, site_id),
+  KEY idx_user_sites_site (site_id),
+  CONSTRAINT fk_user_sites_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_user_sites_site FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- One site key per site for the remote site app (Windows portable app). The key is stored as a SHA-256 hash.
 CREATE TABLE IF NOT EXISTS site_agents (
   site_id VARCHAR(64) NOT NULL PRIMARY KEY,
   key_hash CHAR(64) NOT NULL,

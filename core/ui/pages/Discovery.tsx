@@ -348,7 +348,7 @@ export function Discovery() {
               </div>
               <div className="quick-card__foot">
                 {capabilities.form === 'php' ? (
-                  <div className="quick-card__note"><Info size={14} /> This web form can run live SSH scans only. Use the Node app or portable app for SNMP, WMI and LLDP live scans.</div>
+                  <div className="quick-card__note"><Info size={14} /> This web form can run live SSH scans only. Use the Windows portable app for SNMP, WMI and LLDP live scans.</div>
                 ) : (
                   <div className="quick-card__note"><Info size={14} /> Live playbooks send read-only probes. Windows scans use a temporary scanner service that removes itself.</div>
                 )}
@@ -482,7 +482,7 @@ export function Discovery() {
         </div>
         {!capabilities.schedules ? (
           <InlineNotice tone="neutral" icon={<CalendarClock size={16} />}>
-            Scheduled discovery runs in the Node app or portable app. It is not available on the web form. You can still run scans by hand.
+            Scheduled discovery runs in the Windows portable app. It is not available on the web form. You can still run scans by hand.
           </InlineNotice>
         ) : schedules.length === 0 ? (
           <div className="card"><EmptyState icon={<CalendarClock size={26} />} title="No schedules yet" description={canRun ? "Add a schedule so new devices don't wait for someone to press a button." : 'Your role can view schedules, but cannot create them.'} action={canRun ? <button type="button" className="btn btn--primary" onClick={() => setScheduleOpen(true)}><Plus size={15} /> Add schedule</button> : undefined} /></div>

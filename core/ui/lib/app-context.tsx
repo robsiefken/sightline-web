@@ -25,7 +25,7 @@ interface AppActions {
 
 export const AppActionsContext = createContext<AppActions | null>(null);
 
-// Features this form can run. Defaults to the full set so tests and the Node app keep all controls.
+// Features this form can run. Defaults to the full set so tests and the portable app keep all controls.
 export const CapabilitiesContext = createContext<AppCapabilities>(FULL_CAPABILITIES);
 
 export function useCapabilities(): AppCapabilities {

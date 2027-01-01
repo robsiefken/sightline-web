@@ -242,7 +242,7 @@ function save_ssh_fact(array $fact, string $scanId, ?string $credentialId): arra
     $params[] = $row['id'];
     q('UPDATE assets SET ' . implode(', ', $sets) . ' WHERE id = ?', $params);
     if ($credentialId !== null) {
-        // Remember which profile last worked on this host (same idea as the Node app).
+        // Remember which profile last worked on this host (same idea as the portable app).
         touch_credential($credentialId);
     }
     return ['asset' => get_asset_row($row['id']), 'created' => false];
@@ -264,7 +264,7 @@ function run_ssh_scan(string $scanId): void
         $protocols = is_array($scan['protocols']) ? $scan['protocols'] : [];
         $supported = php_live_scan_protocols();
         if (!in_array('ssh', $supported, true) || in_array('ssh', $protocols, true) === false) {
-            throw new RuntimeException('Live SSH scans are not available on this server. Use the Node app or portable app.');
+            throw new RuntimeException('Live SSH scans are not available on this server. Use the Windows portable app.');
         }
         $unsupported = array_diff($protocols, $supported);
         if ($unsupported) {

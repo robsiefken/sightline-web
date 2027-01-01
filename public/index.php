@@ -78,8 +78,8 @@ try {
         handle_auth_logout();
     }
 
-    // Remote site sync endpoints use a site key, not a user session. The Node app
-    // and the Windows portable app call these to sync one site and run commands.
+    // Remote site sync endpoints use a site key, not a user session. The Windows
+    // portable app calls these to sync one site and run commands.
     if ($path === '/api/site-sync' && $method === 'POST') {
         handle_site_sync();
     }

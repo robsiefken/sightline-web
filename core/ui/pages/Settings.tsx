@@ -158,8 +158,9 @@ function EntityModal({ kind, existing, onClose, onSaved }: {
 }
 
 export function Settings() {
-  const { toast } = useAppActions();
+  const { toast, can } = useAppActions();
   const capabilities = useCapabilities();
+  const canManageWeb = can('users.manage');
   const [sites, setSites] = useState<Site[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -173,6 +174,10 @@ export function Settings() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(() => {
+    if (!canManageWeb) {
+      setLoading(false);
+      return;
+    }
     setError(null);
     Promise.all([
       apiGet<{ items: Site[] }>('/api/sites'),
@@ -190,7 +195,7 @@ export function Settings() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Could not load settings.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [canManageWeb]);
 
   useEffect(() => {
     load();
@@ -220,6 +225,21 @@ export function Settings() {
   }
 
   if (loading && sites.length === 0 && people.length === 0 && departments.length === 0 && manufacturers.length === 0 && deviceTypes.length === 0) return <PageSkeleton rows={3} />;
+
+  if (!canManageWeb) {
+    return (
+      <div className="page-stack settings-page">
+        <div className="page-head">
+          <div>
+            <div className="eyebrow">Settings <span className="eyebrow__sep">/</span> Remote sites</div>
+            <h1>Remote sites</h1>
+            <p className="page-sub">Manage the remote sites assigned to your account.</p>
+          </div>
+        </div>
+        {capabilities.form === 'php' ? <RemoteSitesCard /> : null}
+      </div>
+    );
+  }
 
   const assigned = sites.reduce((sum, site) => sum + site.assetCount, 0);
   const deleteMeta = deleting ? ENTITY_META[deleting.kind] : null;

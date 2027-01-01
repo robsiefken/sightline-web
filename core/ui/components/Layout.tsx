@@ -7,7 +7,7 @@ import {
 import { PASSWORD_HINT, THEME_LABELS, THEMES, isStrongPassword, passwordError, type Permission, type Theme } from '../../model/auth';
 import type { WebsiteAlertState, WebsiteCertificateWarning } from '../../model/types';
 import { apiGet, apiPatch, certificateStatus, formatDateTime, timeAgo, type HealthData } from '../lib/api';
-import { useAppActions } from '../lib/app-context';
+import { useAppActions, useCapabilities } from '../lib/app-context';
 import { scrollModalToTop } from '../lib/modal-scroll';
 import { shouldSuppressWebsiteAlertToast } from '../lib/website-alert-notices';
 import { shouldShowDesktopNotification, websiteAlertNotification, websiteCertificateNotification, type WebsiteAlertNotificationContent } from '../lib/website-alert-notifications';
@@ -26,7 +26,7 @@ const NAV: NavItem[] = [
   { to: '/integrations', label: 'Integrations', icon: PlugZap, key: 'integrations', any: ['integrations.view', 'integrations.manage'] },
   { to: '/reports', label: 'Reports', icon: FileBarChart, key: 'reports', any: ['inventory.view'] },
   { to: '/users', label: 'Users & roles', icon: Users, key: 'users', any: ['users.manage'] },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon, key: 'settings', any: ['users.manage'] },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon, key: 'settings', any: ['users.manage', 'sites.manage'] },
 ];
 
 const PAGE_NAMES: Record<string, string> = {
@@ -70,6 +70,7 @@ export function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { openScan, refreshTick, bumpRefresh, user, can, logout, toast } = useAppActions();
+  const capabilities = useCapabilities();
   const [health, setHealth] = useState<HealthData | null>(null);
   const [alertState, setAlertState] = useState<WebsiteAlertState | null>(null);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -291,7 +292,10 @@ export function Layout() {
 
   const assetCount = health?.counts.assets ?? 0;
   const openFindings = health?.openFindings ?? 0;
-  const visibleNav = NAV.filter((item) => item.any.some((permission) => can(permission)));
+  const visibleNav = NAV.filter((item) => {
+    if (item.key === 'settings' && !can('users.manage')) return capabilities.form === 'php' && can('sites.manage');
+    return item.any.some((permission) => can(permission));
+  });
   const canSearch = can('inventory.view');
   const canViewFindings = can('inventory.view') || can('findings.manage');
   const canRunScan = can('discovery.run');

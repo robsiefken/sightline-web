@@ -273,15 +273,16 @@ try {
         $config['user'], $config['password'],
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
     );
-    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-    foreach (['sessions', 'site_agents', 'site_commands', 'website_alerts', 'website_checks', 'website_monitors', 'findings', 'assets', 'scan_candidates', 'subnet_scans', 'scans', 'credentials', 'cloud_accounts', 'schedules', 'activity', 'app_settings', 'users', 'sites', 'people', 'departments', 'manufacturers', 'categories', 'device_types', 'roles'] as $table) {
-        $pdo->exec("DELETE FROM `$table`");
-    }
-    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
     $schemaFile = __DIR__ . '/../web/schema.sql';
     $schemaSql = (string) file_get_contents($schemaFile);
     check('schema has no legacy demo column', preg_match('/\bis_demo\b/i', $schemaSql) !== 1);
     require_once __DIR__ . '/../web/setup_web.php';
+    web_setup_apply_schema($pdo, $schemaFile);
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    foreach (['sessions', 'site_agents', 'site_commands', 'user_sites', 'website_alerts', 'website_checks', 'website_monitors', 'findings', 'assets', 'scan_candidates', 'subnet_scans', 'scans', 'credentials', 'cloud_accounts', 'schedules', 'activity', 'app_settings', 'users', 'sites', 'people', 'departments', 'manufacturers', 'categories', 'device_types', 'roles'] as $table) {
+        $pdo->exec("DELETE FROM `$table`");
+    }
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
     $now = gmdate('Y-m-d\TH:i:s') . '.000Z';
     foreach (['assets', 'credentials', 'cloud_accounts', 'schedules'] as $legacyTable) {
         $pdo->exec("ALTER TABLE `$legacyTable` ADD COLUMN is_demo TINYINT(1) NOT NULL DEFAULT 0");
@@ -328,21 +329,15 @@ try {
     foreach (['findings', 'assets', 'credentials', 'cloud_accounts', 'schedules', 'scans', 'activity'] as $table) {
         $pdo->exec("DELETE FROM `$table`");
     }
-    $all = ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view', 'integrations.manage', 'users.manage'];
+    $legacyPermissions = ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view', 'integrations.manage', 'users.manage'];
     $roleStmt = $pdo->prepare('INSERT INTO roles (id, name, description, permissions, is_builtin, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
-    $roleStmt->execute(['role_admin', 'Administrator', 'Full access.', json_encode($all), $now, $now]);
-    $roleStmt->execute(['role_technician', 'Technician', 'Tech.', json_encode(['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view']), $now, $now]);
-    $roleStmt->execute(['role_viewer', 'Viewer', 'Viewer.', json_encode(['inventory.view']), $now, $now]);
-    $dtStmt = $pdo->prepare('INSERT INTO device_types (id, `key`, label, built_in, sort_order, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?)');
-    $i = 1;
-    foreach (['server' => 'Server', 'laptop' => 'Laptop', 'workstation' => 'Workstation', 'switch' => 'Switch', 'router' => 'Router / firewall', 'printer' => 'Printer', 'iot' => 'IoT device', 'storage' => 'Storage', 'access_point' => 'Access point', 'unknown' => 'Unclassified'] as $key => $label) {
-        $dtStmt->execute(["dtype_$key", $key, $label, $i++, $now, $now]);
-    }
-    $catStmt = $pdo->prepare('INSERT INTO categories (id, name, built_in, sort_order, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?)');
-    $i = 1;
-    foreach ([['computers', 'Computers'], ['network', 'Network equipment'], ['printers', 'Printers'], ['iot', 'IoT and sensors'], ['storage', 'Storage'], ['unclassified', 'Unclassified']] as [$id, $name]) {
-        $catStmt->execute([$id, $name, $i++, $now, $now]);
-    }
+    $roleStmt->execute(['role_admin', 'Administrator', 'Full access to inventory, discovery, integrations and access control.', json_encode($legacyPermissions), $now, $now]);
+    web_setup_seed_defaults($pdo);
+    $migratedAdmin = $pdo->query("SELECT name, permissions FROM roles WHERE id = 'role_admin'")->fetch(PDO::FETCH_ASSOC);
+    $migratedPermissions = is_array(json_decode((string) ($migratedAdmin['permissions'] ?? ''), true)) ? json_decode((string) $migratedAdmin['permissions'], true) : [];
+    $migratedSiteAdmin = $pdo->query("SELECT name, permissions FROM roles WHERE id = 'role_site_admin'")->fetch(PDO::FETCH_ASSOC);
+    check('setup migrates Administrator to Super Admin', ($migratedAdmin['name'] ?? '') === 'Super Admin' && in_array('sites.manage', $migratedPermissions, true), 'admin ' . json_encode($migratedAdmin));
+    check('setup adds the built-in Site Admin role', ($migratedSiteAdmin['name'] ?? '') === 'Site Admin' && json_decode((string) ($migratedSiteAdmin['permissions'] ?? ''), true) === ['sites.manage'], 'site admin ' . json_encode($migratedSiteAdmin));
 } catch (Throwable $e) {
     fwrite(STDERR, "Database preparation failed: {$e->getMessage()}\n");
     exit(1);
@@ -483,6 +478,9 @@ try {
     check('recreate site for assets', $r['status'] === 201 && $siteId !== '');
 
     echo "\nUsers, roles and permissions\n";
+    $r = req('GET', '/api/roles', null, $adminJar);
+    $roleNames = array_column($r['json']['items'] ?? [], 'name');
+    check('built-in roles include Super Admin and Site Admin', $r['status'] === 200 && in_array('Super Admin', $roleNames, true) && in_array('Site Admin', $roleNames, true), 'roles ' . implode(', ', $roleNames));
     $r = req('POST', '/api/users', ['username' => 'viewer@example.com', 'displayName' => 'Viewer One', 'roleId' => 'role_viewer', 'password' => 'Viewer1!x'], $adminJar);
     check('create viewer user', $r['status'] === 201 && ($r['json']['user']['roleName'] ?? '') === 'Viewer');
     $viewerId = $r['json']['user']['id'] ?? '';
@@ -513,6 +511,38 @@ try {
     check('viewer cannot list users', $r['status'] === 403);
     $r = req('GET', '/api/overview', null, $viewerJar);
     check('viewer can read the overview', $r['status'] === 200 && isset($r['json']['stats']));
+    $r = req('POST', '/api/users', ['username' => 'siteadmin@example.com', 'displayName' => 'Site Admin One', 'roleId' => 'role_site_admin', 'password' => 'SiteAdmin1!x', 'siteIds' => [$siteId]], $adminJar);
+    check('create Site Admin assigned to one remote site', $r['status'] === 201 && ($r['json']['user']['roleName'] ?? '') === 'Site Admin' && ($r['json']['user']['siteIds'] ?? null) === [$siteId], 'body ' . $r['body']);
+    $siteAdminId = $r['json']['user']['id'] ?? '';
+    $r = req('PATCH', '/api/users/' . $siteAdminId, ['siteIds' => [$site2Id]], $adminJar);
+    check('update Site Admin remote site assignments', $r['status'] === 200 && ($r['json']['user']['siteIds'] ?? null) === [$site2Id], 'body ' . $r['body']);
+    $r = req('PATCH', '/api/users/' . $siteAdminId, ['siteIds' => [$siteId]], $adminJar);
+    check('restore Site Admin remote site assignment', $r['status'] === 200 && ($r['json']['user']['siteIds'] ?? null) === [$siteId], 'body ' . $r['body']);
+    $r = req('PATCH', '/api/users/' . $siteAdminId, ['siteIds' => ['site_missing']], $adminJar);
+    check('invalid remote site assignment is rejected', $r['status'] === 400);
+    $siteAdminJar = jar_file('siteadmin');
+    $r = req('POST', '/api/auth/login', ['username' => 'siteadmin@example.com', 'password' => 'SiteAdmin1!x'], $siteAdminJar);
+    check('Site Admin can sign in', $r['status'] === 200 && ($r['json']['user']['roleId'] ?? '') === 'role_site_admin', 'status ' . $r['status'] . ' ' . $r['body']);
+    $r = req('GET', '/api/users', null, $siteAdminJar);
+    check('Site Admin cannot manage web users', $r['status'] === 403);
+    $r = req('GET', '/api/agents', null, $siteAdminJar);
+    $assignedIds = array_column($r['json']['items'] ?? [], 'siteId');
+    check('Site Admin sees only assigned remote sites', $r['status'] === 200 && $assignedIds === [$siteId], 'body ' . substr($r['body'], 0, 300));
+    $r = req('POST', '/api/sites/' . $site2Id . '/agent-key', [], $siteAdminJar);
+    check('Site Admin cannot create a key for an unassigned site', $r['status'] === 403);
+    $r = req('DELETE', '/api/sites/' . $site2Id . '/agent-key', null, $siteAdminJar);
+    check('Site Admin cannot revoke a key for an unassigned site', $r['status'] === 403);
+    $r = req('POST', '/api/site-commands', ['siteId' => $site2Id, 'type' => 'check_status', 'payload' => []], $siteAdminJar);
+    check('Site Admin cannot queue a command for an unassigned site', $r['status'] === 403);
+    $r = req('POST', '/api/sites/' . $siteId . '/agent-key', [], $siteAdminJar);
+    check('Site Admin can create a key for an assigned site', $r['status'] === 201 && str_starts_with($r['json']['key'] ?? '', 'sk_'), 'body ' . $r['body']);
+    $r = req('DELETE', '/api/sites/' . $siteId . '/agent-key', null, $siteAdminJar);
+    check('Site Admin can revoke a key for an assigned site', $r['status'] === 200);
+    $r = req('POST', '/api/site-commands', ['siteId' => $siteId, 'type' => 'check_status', 'payload' => []], $siteAdminJar);
+    $siteAdminCmdId = $r['json']['command']['id'] ?? '';
+    check('Site Admin can queue a command for an assigned site', $r['status'] === 201 && $siteAdminCmdId !== '', 'body ' . $r['body']);
+    $r = req('DELETE', '/api/site-commands/' . $siteAdminCmdId, null, $siteAdminJar);
+    check('Site Admin can cancel a command for an assigned site', $r['status'] === 200);
 
     echo "\nAssets, findings and exports\n";
     $r = req('POST', '/api/assets', ['hostname' => 'web-01', 'ip' => '10.20.30.11', 'type' => 'server', 'status' => 'online', 'criticality' => 'high', 'siteId' => $siteId, 'owner' => 'Dana Smith', 'department' => 'Finance', 'manufacturer' => 'Dell', 'location' => 'Room 1', 'tags' => ['Prod', 'web'], 'notes' => 'Primary web server'], $adminJar);
@@ -594,7 +624,7 @@ try {
     $r = req('GET', '/api/credentials', null, $adminJar);
     check('credential list returns runtime info', $r['status'] === 200 && count($r['json']['items'] ?? []) === 1 && isset($r['json']['runtime']['wmi']));
     $r = req('POST', '/api/credentials/' . $credId . '/test', ['host' => '10.0.0.1'], $adminJar);
-    check('credential test explains it runs on the Node app', $r['status'] === 200 && ($r['json']['ok'] ?? true) === false);
+    check('credential test explains it runs on the portable app', $r['status'] === 200 && ($r['json']['ok'] ?? true) === false);
     $r = req('DELETE', '/api/credentials/' . $credId, null, $adminJar);
     check('delete credential', $r['status'] === 200);
 
@@ -721,7 +751,7 @@ try {
         check('capabilities report subnet scan on the web form', ($r['json']['subnetScan'] ?? false) === true);
         // Browser database setup and upgrade page for shared hosting.
         $r = req('GET', '/setup.php', null, null);
-        check('setup page asks for administrator sign in when accounts exist', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && !str_contains($r['body'], 'Update database') && str_contains($r['body'], 'setup-login'), 'status ' . $r['status']);
+        check('setup page asks for Super Admin sign in when accounts exist', $r['status'] === 200 && str_contains($r['body'], 'Super Admin sign in') && !str_contains($r['body'], 'Update database') && str_contains($r['body'], 'setup-login'), 'status ' . $r['status']);
         $r = req('GET', '/setup.php', null, $adminJar);
         check('setup page shows database status to an administrator', $r['status'] === 200 && str_contains($r['body'], 'Database status') && str_contains($r['body'], 'All tables are present') && str_contains($r['body'], 'Update database'), 'status ' . $r['status']);
         if (preg_match('/name="csrf" value="([a-f0-9]+)"/', $r['body'], $csrfMatch)) {
@@ -737,9 +767,9 @@ try {
         }
         // Direct GitHub update page (GET checks; the file update itself runs on a copy in the test suite notes).
         $r = req('GET', '/update.php', null, null);
-        check('update page asks for administrator sign in', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && str_contains($r['body'], 'update-login') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
+        check('update page asks for Super Admin sign in', $r['status'] === 200 && str_contains($r['body'], 'Super Admin sign in') && str_contains($r['body'], 'update-login') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
         $r = req('GET', '/update.php', null, $viewerJar);
-        check('update page hides update controls from a viewer', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
+        check('update page hides update controls from a viewer', $r['status'] === 200 && str_contains($r['body'], 'Super Admin sign in') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
         $r = req('GET', '/update.php?check=1', null, $adminJar);
         check('update page shows the latest GitHub commit to an administrator', $r['status'] === 200 && str_contains($r['body'], 'Version status') && str_contains($r['body'], 'abcdef1') && str_contains($r['body'], 'Latest web update from the mock server') && str_contains($r['body'], 'Update now') && str_contains($r['body'], 'Installed version') && str_contains($r['body'], 'name="action" value="update"'), 'status ' . $r['status']);
         smoke_test_missing_web_files_pages();
@@ -842,6 +872,11 @@ try {
     $r = req('POST', '/api/site-commands', ['siteId' => $siteId, 'type' => 'check_status', 'payload' => []], $adminJar);
     $checkCmdId = $r['json']['command']['id'] ?? '';
     check('queue a check status command', $r['status'] === 201 && $checkCmdId !== '');
+    $r = req('POST', '/api/site-commands', ['siteId' => $siteId, 'type' => 'update_app', 'payload' => []], $adminJar);
+    $updateCmdId = $r['json']['command']['id'] ?? '';
+    check('queue an update app command', $r['status'] === 201 && $updateCmdId !== '' && ($r['json']['command']['label'] ?? '') === 'Update app', 'body ' . $r['body']);
+    $r = req('DELETE', '/api/site-commands/' . $updateCmdId, null, $adminJar);
+    check('cancel a queued update app command', $r['status'] === 200, 'body ' . $r['body']);
     $r = req('POST', '/api/site-commands', ['siteId' => $site2Id, 'type' => 'run_scan', 'payload' => ['target' => '10.20.40.0/24', 'profile' => 'quick']], $adminJar);
     $otherCmdId = $r['json']['command']['id'] ?? '';
     check('queue a scan command for the other site', $r['status'] === 201 && $otherCmdId !== '' && ($r['json']['command']['payload']['target'] ?? '') === '10.20.40.0/24');
@@ -879,6 +914,8 @@ try {
     check('agents list shows command results and sync status', $siteItem !== null && ($siteItem['syncStatus']['ok'] ?? false) === true && ($siteItem['syncStatus']['localSiteName'] ?? '') === 'Denver local' && ($siteItem['syncStatus']['assetCount'] ?? -1) === 0 && ($commandsById[$pingCmdId]['status'] ?? '') === 'completed' && ($commandsById[$pingCmdId]['result'] ?? '') === '10.20.30.2 online' && ($commandsById[$checkCmdId]['status'] ?? '') === 'failed' && ($commandsById[$checkCmdId]['error'] ?? '') === 'No assets to check' && ($queueCmd['id'] ?? '') === $otherCmdId && ($queueCmd['status'] ?? '') === 'queued', 'body ' . substr($r['body'], 0, 600));
     $r = req('POST', '/api/site-sync/results', ['commandResults' => [['id' => $otherCmdId, 'ok' => true, 'message' => 'stolen']]], null, ['X-Site-Key' => $siteKey]);
     check('results for another site command are ignored', $r['status'] === 200 && ($r['json']['updated'] ?? -1) === 0);
+    $r = req('DELETE', '/api/site-commands/' . $otherCmdId, null, $siteAdminJar);
+    check('Site Admin cannot cancel a command for an unassigned site', $r['status'] === 403);
     $r = req('DELETE', '/api/site-commands/' . $otherCmdId, null, $adminJar);
     check('cancel a queued command', $r['status'] === 200);
     $r = req('DELETE', '/api/site-commands/' . $pingCmdId, null, $adminJar);
@@ -935,7 +972,7 @@ try {
     $r = req('POST', '/api/assets/' . $assetId . '/power', ['action' => 'restart'], $adminJar);
     check('asset power action returns 501 JSON', $r['status'] === 501);
     $r = req('POST', '/api/assets/' . $assetId . '/check-status', [], $adminJar);
-    check('asset check-status points to the site app and remote commands', $r['status'] === 200 && ($r['json']['checked'] ?? true) === false && ($r['json']['asset']['id'] ?? '') === $assetId && str_contains($r['json']['error'] ?? '', 'Node app or portable app') && str_contains($r['json']['error'] ?? '', 'Remote sites'));
+    check('asset check-status points to the site app and remote commands', $r['status'] === 200 && ($r['json']['checked'] ?? true) === false && ($r['json']['asset']['id'] ?? '') === $assetId && str_contains($r['json']['error'] ?? '', 'Windows portable app') && str_contains($r['json']['error'] ?? '', 'Remote sites'));
     $r = req('GET', '/api/assets/' . $assetId . '/device-image', null, $adminJar);
     check('device image returns the matching product photo', $r['status'] === 200 && ($r['json']['image']['url'] ?? '') === 'https://images.example.com/dell-poweredge-r650.jpg' && str_contains($r['json']['image']['title'] ?? '', 'PowerEdge R650') && ($r['json']['image']['license'] ?? '') === 'cc-by-sa' && ($r['json']['image']['author'] ?? '') === 'Test User' && ($r['json']['image']['sourceUrl'] ?? '') === 'https://commons.example.com/wiki/Dell_PowerEdge_R650', 'body ' . $r['body']);
     $r = req('GET', '/api/assets/' . $assetId . '/device-image', null, $adminJar);

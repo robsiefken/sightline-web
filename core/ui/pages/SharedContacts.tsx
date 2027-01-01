@@ -11,7 +11,7 @@ export function SharedContacts() {
           <EmptyState
             icon={<Lock size={28} />}
             title="Shared Contacts is not available on this web form"
-            description="Use the Node app or portable app to open the Google Workspace Shared Contacts Manager."
+            description="Use the Windows portable app to open the Google Workspace Shared Contacts Manager."
           />
         </div>
       </div>

@@ -7,6 +7,7 @@ export const PERMISSIONS = [
   { key: 'integrations.view', label: 'View integrations', description: 'See credential profiles and cloud accounts.' },
   { key: 'integrations.manage', label: 'Manage integrations', description: 'Add, test and remove credential profiles and cloud accounts.' },
   { key: 'users.manage', label: 'Manage users and roles', description: 'Create users and roles, assign permissions and reset passwords.' },
+  { key: 'sites.manage', label: 'Manage remote sites', description: 'Manage site keys and queued commands for assigned remote sites.' },
 ] as const;
 
 export type Permission = typeof PERMISSIONS[number]['key'];
@@ -60,6 +61,7 @@ export interface User {
   displayName: string;
   roleId: string;
   roleName: string;
+  siteIds?: string[];
   enabled: boolean;
   theme: Theme;
   lastLoginAt: string | null;
@@ -96,6 +98,7 @@ export interface AuthStatus {
 
 export const ROLE_IDS = {
   admin: 'role_admin',
+  siteAdmin: 'role_site_admin',
   technician: 'role_technician',
   viewer: 'role_viewer',
 } as const;
@@ -103,9 +106,15 @@ export const ROLE_IDS = {
 export const BUILTIN_ROLES: { id: string; name: string; description: string; permissions: Permission[] }[] = [
   {
     id: ROLE_IDS.admin,
-    name: 'Administrator',
-    description: 'Full access to inventory, discovery, integrations and access control.',
+    name: 'Super Admin',
+    description: 'Full access to the web version and all remote sites, including inventory, discovery, integrations and access control.',
     permissions: [...ALL_PERMISSIONS],
+  },
+  {
+    id: ROLE_IDS.siteAdmin,
+    name: 'Site Admin',
+    description: 'Can fully manage the remote sites assigned to this user.',
+    permissions: ['sites.manage'],
   },
   {
     id: ROLE_IDS.technician,

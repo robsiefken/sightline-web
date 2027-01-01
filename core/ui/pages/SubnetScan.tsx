@@ -184,7 +184,7 @@ export function SubnetScan() {
 
       {!capabilities.subnetScan && (
         <InlineNotice tone="warn" icon={<Eye size={16} />}>
-          Subnet scan is not available on this form. Use the Node app or portable app for read-only subnet investigation.
+          Subnet scan is not available on this form. Use the Windows portable app for read-only subnet investigation.
         </InlineNotice>
       )}
       {error && <InlineNotice tone="error">{error} <button className="link-btn" onClick={() => { void loadHistory(false); }}>Try again</button></InlineNotice>}

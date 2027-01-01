@@ -29,6 +29,47 @@ function get_role(string $id): ?array
     return $row ? row_to_role($row, (int) $row['user_count']) : null;
 }
 
+function user_site_ids(string $userId): array
+{
+    $rows = db_all('SELECT site_id FROM user_sites WHERE user_id = ? ORDER BY site_id ASC', [$userId]);
+    return array_map(static fn (array $r): string => (string) $r['site_id'], $rows);
+}
+
+function normalize_user_site_ids($value): array
+{
+    if (!is_array($value)) {
+        throw new HttpError(400, 'Assigned remote sites must be a list.');
+    }
+    $ids = [];
+    foreach ($value as $siteId) {
+        if (is_string($siteId) && trim($siteId) !== '') {
+            $ids[trim($siteId)] = true;
+        }
+    }
+    $ids = array_map('strval', array_keys($ids));
+    if ($ids) {
+        $marks = implode(', ', array_fill(0, count($ids), '?'));
+        $rows = db_all("SELECT id FROM sites WHERE id IN ($marks)", $ids);
+        if (count($rows) !== count($ids)) {
+            throw new HttpError(400, 'Choose valid remote sites.');
+        }
+    }
+    return $ids;
+}
+
+function save_user_sites(string $userId, array $siteIds): void
+{
+    q('DELETE FROM user_sites WHERE user_id = ?', [$userId]);
+    if (!$siteIds) {
+        return;
+    }
+    $stmt = db()->prepare('INSERT INTO user_sites (user_id, site_id, created_at) VALUES (?, ?, ?)');
+    $now = now_iso();
+    foreach ($siteIds as $siteId) {
+        $stmt->execute([$userId, $siteId, $now]);
+    }
+}
+
 function row_to_user(array $row): array
 {
     return [
@@ -37,6 +78,7 @@ function row_to_user(array $row): array
         'displayName' => $row['display_name'],
         'roleId' => $row['role_id'],
         'roleName' => $row['role_name'],
+        'siteIds' => user_site_ids($row['id']),
         'enabled' => (bool) $row['enabled'],
         'theme' => read_theme($row['theme']),
         'lastLoginAt' => $row['last_login_at'] ?? null,
@@ -146,6 +188,7 @@ function create_user(array $input): array
     if ($roleId === '' || !get_role($roleId)) {
         throw new HttpError(400, 'Choose a valid role.');
     }
+    $siteIds = array_key_exists('siteIds', $input) ? normalize_user_site_ids($input['siteIds']) : [];
     $enabled = true;
     if (array_key_exists('enabled', $input)) {
         $enabled = to_bool($input['enabled'], 'enabled');
@@ -159,6 +202,7 @@ function create_user(array $input): array
         'INSERT INTO users (id, username, display_name, role_id, password_hash, enabled, theme, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [$id, $username, $displayName, $roleId, password_hash($password, PASSWORD_DEFAULT), $enabled ? 1 : 0, 'dark', $now, $now]
     );
+    save_user_sites($id, $siteIds);
     return get_user($id);
 }
 
@@ -228,6 +272,7 @@ function update_user_account(string $actorId, string $targetId, array $input): a
     if (array_key_exists('password', $input) && $input['password'] !== null && $input['password'] !== '') {
         $newPasswordHash = password_hash(normalize_password($input['password'], 'New password'), PASSWORD_DEFAULT);
     }
+    $siteIds = array_key_exists('siteIds', $input) ? normalize_user_site_ids($input['siteIds']) : null;
     $existingRole = get_role($existing['roleId']);
     $wasActiveManager = $existing['enabled'] && in_array('users.manage', $existingRole['permissions'] ?? [], true);
     $staysActiveManager = $enabled && in_array('users.manage', $nextRole['permissions'], true);
@@ -238,6 +283,9 @@ function update_user_account(string $actorId, string $targetId, array $input): a
         q('UPDATE users SET display_name = ?, role_id = ?, enabled = ?, password_hash = ?, updated_at = ? WHERE id = ?', [$displayName, $roleId, $enabled ? 1 : 0, $newPasswordHash, now_iso(), $targetId]);
     } else {
         q('UPDATE users SET display_name = ?, role_id = ?, enabled = ?, updated_at = ? WHERE id = ?', [$displayName, $roleId, $enabled ? 1 : 0, now_iso(), $targetId]);
+    }
+    if ($siteIds !== null) {
+        save_user_sites($targetId, $siteIds);
     }
     if (!$enabled || $newPasswordHash !== null) {
         revoke_user_sessions($targetId);

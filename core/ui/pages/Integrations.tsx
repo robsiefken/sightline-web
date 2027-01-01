@@ -158,7 +158,7 @@ export function Integrations() {
       {error && <InlineNotice tone="error">{error} <button className="link-btn" onClick={load}>Try again</button></InlineNotice>}
       {capabilities.form === 'php' && (
         <InlineNotice tone="neutral">
-          On this web form, live scans and credential tests run for SSH only. WMI, SNMP and LLDP live scans, terminals, scheduled discovery and cloud sync run in the Node app or portable app.
+          On this web form, live scans and credential tests run for SSH only. WMI, SNMP and LLDP live scans, terminals, scheduled discovery and cloud sync run in the Windows portable app.
         </InlineNotice>
       )}
 
@@ -237,7 +237,7 @@ export function Integrations() {
                         <div className="cred-row__actions">
                           {(canTestCredential(cred)
                             ? <button type="button" className="btn btn--ghost btn--xs" onClick={() => setTestCred(cred)}><Activity size={13} /> Test</button>
-                            : <span className="mini-tag mini-tag--amber" title="Credential tests for this protocol run in the Node app or portable app">Test in Node app</span>)}
+                            : <span className="mini-tag mini-tag--amber" title="Credential tests for this protocol run in the Windows portable app">Test in portable app</span>)}
                           <button type="button" className="icon-btn icon-btn--sm" onClick={() => { setDeleteError(null); setDeleteTarget({ kind: 'credential', cred }); }} disabled={deletingId === cred.id} aria-label={`Delete ${cred.name}`}>{deletingId === cred.id ? <Spinner size={13} /> : <Trash2 size={14} />}</button>
                         </div>
                       )}
@@ -269,7 +269,7 @@ export function Integrations() {
         </div>
         {!capabilities.cloudSync && (
           <InlineNotice tone="neutral" icon={<Cloud size={15} />}>
-            Cloud sync runs in the Node app or portable app. This web form can show saved cloud accounts, but cannot connect or sync them.
+            Cloud sync runs in the Windows portable app. This web form can show saved cloud accounts, but cannot connect or sync them.
           </InlineNotice>
         )}
         {clouds.length === 0 ? (
@@ -279,7 +279,7 @@ export function Integrations() {
               title={capabilities.cloudSync ? 'No cloud accounts connected' : 'No cloud accounts saved'}
               description={capabilities.cloudSync
                 ? 'Connect AWS, Azure or Google Cloud with a read-only role. Instances appear in the same inventory as your network devices.'
-                : 'Connect and sync cloud accounts in the Node app or portable app.'}
+                : 'Connect and sync cloud accounts in the Windows portable app.'}
               action={canManage && capabilities.cloudSync ? <button type="button" className="btn btn--primary" onClick={() => setCloudModalOpen(true)}><Plus size={15} /> Connect cloud account</button> : undefined}
             />
           </div>
@@ -386,7 +386,7 @@ export function Integrations() {
           onCreated={(account) => {
             setClouds((prev) => [...prev, account]);
             setCloudModalOpen(false);
-            toast(capabilities.cloudSync ? 'Cloud account connected. Use "Sync now" to pull instances.' : 'Cloud account saved. Cloud sync runs in the Node app or portable app.', 'success');
+            toast(capabilities.cloudSync ? 'Cloud account connected. Use "Sync now" to pull instances.' : 'Cloud account saved. Cloud sync runs in the Windows portable app.', 'success');
             bumpRefresh();
           }}
         />

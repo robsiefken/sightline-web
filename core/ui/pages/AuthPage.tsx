@@ -60,10 +60,10 @@ export function AuthPage({ mode, onAuthenticated }: { mode: 'setup' | 'login'; o
           </div>
 
           <div className="eyebrow">{setup ? 'First-run setup' : 'Workspace sign in'}</div>
-          <h1>{setup ? 'Create your administrator account' : 'Welcome back'}</h1>
+          <h1>{setup ? 'Create your Super Admin account' : 'Welcome back'}</h1>
           <p className="auth-sub">
             {setup
-              ? 'This is the first account for this Sightline workspace. It gets the Administrator role with full access. You can add more users and roles after you sign in.'
+              ? 'This is the first account for this Sightline workspace. It gets the Super Admin role with full access. You can add more users and roles after you sign in.'
               : 'Sign in with your Sightline email address and password to open the inventory workspace.'}
           </p>
 
@@ -119,7 +119,7 @@ export function AuthPage({ mode, onAuthenticated }: { mode: 'setup' | 'login'; o
             )}
             {error && <div className="form-error" role="alert"><X size={15} /> {error}</div>}
             <button ref={submitRef} type="submit" className="btn btn--primary btn--block auth-submit" disabled={busy}>
-              {busy ? <><Spinner size={15} /> {setup ? 'Creating account…' : 'Signing in…'}</> : <>{setup ? 'Create administrator' : 'Sign in'} <ArrowRight size={15} /></>}
+              {busy ? <><Spinner size={15} /> {setup ? 'Creating account…' : 'Signing in…'}</> : <>{setup ? 'Create Super Admin' : 'Sign in'} <ArrowRight size={15} /></>}
             </button>
           </form>
         </div>

@@ -109,9 +109,9 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
     if (!target.trim()) { showError('Enter a target IP address, hostname, range or CIDR block.'); return; }
     if (hint.error) { showError(hint.error); return; }
     if (!protocols.length) { showError('Select at least one collection protocol.'); return; }
-    if (!liveAvailable) { showError('Live scans are not available on this form. Use the Node app or portable app.'); return; }
+    if (!liveAvailable) { showError('Live scans are not available on this form. Use the Windows portable app.'); return; }
     const blocked = protocols.filter((p) => !liveProtocols.includes(p));
-    if (blocked.length) { showError(`${blocked.map((p) => p.toUpperCase()).join(', ')} ${blocked.length === 1 ? 'is' : 'are'} not available for live scans on this form. Use the Node app or portable app.`); return; }
+    if (blocked.length) { showError(`${blocked.map((p) => p.toUpperCase()).join(', ')} ${blocked.length === 1 ? 'is' : 'are'} not available for live scans on this form. Use the Windows portable app.`); return; }
     if (capabilities.form === 'php' && protocols.includes('ssh') && !selected.ssh) { showError('Select an SSH credential profile for a live SSH scan.'); return; }
     if (!hint.hostname && !isPrivateTarget(target)) {
       showError('Live scans only target private networks (10/8, 172.16/12, 192.168/16, loopback or link-local).');
@@ -149,11 +149,11 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
         {error && <InlineNotice tone="error">{error}</InlineNotice>}
         {!liveAvailable ? (
           <InlineNotice tone="warn" icon={<ShieldCheck size={16} />}>
-            Live scans are not available on this form. Use the Node app or portable app for live scans.
+            Live scans are not available on this form. Use the Windows portable app for live scans.
           </InlineNotice>
         ) : capabilities.form === 'php' ? (
           <InlineNotice tone="neutral" icon={<ShieldCheck size={16} />}>
-            Live scans on the web form run SSH inventory only. SNMP, LLDP and WMI live scans run in the Node app or portable app. The server checks TCP port 22 (or the port in the SSH profile) first, then runs a read-only shell script on each host that accepts SSH.
+            Live scans on the web form run SSH inventory only. SNMP, LLDP and WMI live scans run in the Windows portable app. The server checks TCP port 22 (or the port in the SSH profile) first, then runs a read-only shell script on each host that accepts SSH.
           </InlineNotice>
         ) : (
           <InlineNotice tone="neutral" icon={<ShieldCheck size={16} />}>
@@ -209,7 +209,7 @@ export function ScanModal({ open, prefill, onClose, onCreated }: { open: boolean
                   onClick={() => toggleProtocol(key)}
                   aria-pressed={active}
                   disabled={!available}
-                  title={available ? undefined : 'Not available for live scans on this form. Use the Node app or portable app.'}
+                  title={available ? undefined : 'Not available for live scans on this form. Use the Windows portable app.'}
                   style={available ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}
                 >
                   <span className="protocol-toggle__icon"><Icon size={17} /></span>

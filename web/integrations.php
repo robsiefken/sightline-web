@@ -3,7 +3,7 @@
 
 declare(strict_types=1);
 
-// ── Target validation (same private ranges as the Node app) ─────────────────
+// ── Target validation (same private ranges as the portable app) ──────────────
 
 function ipv4_to_int(string $ip): ?int
 {
@@ -317,11 +317,11 @@ function handle_scan_create(): void
     // Live scans: the PHP site can run SSH scans with its background worker.
     $supported = php_live_scan_protocols();
     if (!$supported) {
-        throw new HttpError(400, 'Live scans are not available on this server. Use the Node app or portable app.');
+        throw new HttpError(400, 'Live scans are not available on this server. Use the Windows portable app.');
     }
     $unsupported = array_values(array_diff($protocols, $supported));
     if ($unsupported) {
-        throw new HttpError(400, 'Live ' . strtoupper(implode('/', $unsupported)) . ' scans are not available on the web form. Use ' . strtoupper(implode(', ', $supported)) . ' here, or run this scan in the Node app or portable app.');
+        throw new HttpError(400, 'Live ' . strtoupper(implode('/', $unsupported)) . ' scans are not available on the web form. Use ' . strtoupper(implode(', ', $supported)) . ' here, or run this scan in the Windows portable app.');
     }
     // Check the target can be expanded before the scan is created (max 1024 addresses).
     expand_scan_target($target);
@@ -381,7 +381,7 @@ function connector_runtime(): array
         'wmi' => [
             'backend' => null,
             'command' => null,
-            'note' => 'WMI probes run from the Node app or portable app, not from the PHP site.',
+            'note' => 'WMI probes run from the Windows portable app, not from the PHP site.',
             'setupCommand' => null,
         ],
     ];
@@ -508,7 +508,7 @@ function handle_credential_test(string $id): void
         q('UPDATE credentials SET last_test_status = ?, last_test_message = ? WHERE id = ?', [$result['ok'] ? 'ok' : 'failed', mb_substr($result['message'], 0, 500), $id]);
         json_out($result);
     }
-    json_out(['ok' => false, 'message' => 'SNMP and WMI credential tests run from the Node app or portable app. SSH profiles can be tested here.']);
+    json_out(['ok' => false, 'message' => 'SNMP and WMI credential tests run from the Windows portable app. SSH profiles can be tested here.']);
 }
 
 // ── Cloud accounts ──────────────────────────────────────────────────────────
@@ -628,7 +628,7 @@ function handle_cloud_sync(string $id): void
     if (!db_one('SELECT id FROM cloud_accounts WHERE id = ?', [$id])) {
         throw new HttpError(404, 'Cloud account not found.');
     }
-    throw new HttpError(501, 'Cloud sync is not available on the PHP site. Use the Node app or portable app to sync cloud accounts.');
+    throw new HttpError(501, 'Cloud sync is not available on the PHP site. Use the Windows portable app to sync cloud accounts.');
 }
 
 // ── Schedules ───────────────────────────────────────────────────────────────

@@ -716,7 +716,7 @@ function handle_asset_patch(string $id): void
     if (!$isAdmin) {
         foreach (array_keys($body) as $key) {
             if (!in_array($key, $basicFields, true)) {
-                throw new HttpError(403, 'Only administrators can edit these asset fields.');
+                throw new HttpError(403, 'Only Super Admins can edit these asset fields.');
             }
         }
     }
@@ -948,14 +948,14 @@ function handle_asset_check_status(string $id): void
         'checked' => false,
         'reachable' => null,
         'replyMs' => null,
-        'error' => 'Status checks run from the Node app or portable app at the site. Open Settings → Remote sites here and queue a Check status command for this site, or run the check in the site app.',
+        'error' => 'Status checks run from the Windows portable app at the site. Open Settings → Remote sites here and queue a Check status command for this site, or run the check in the site app.',
     ] + asset_manual_state_from_row($row));
 }
 
 function handle_asset_not_available(string $what): void
 {
     require_permission('inventory.manage');
-    throw new HttpError(501, "$what is not available on the PHP site. Use the Node app or portable app for this action.");
+    throw new HttpError(501, "$what is not available on the PHP site. Use the Windows portable app for this action.");
 }
 
 // ── Findings ────────────────────────────────────────────────────────────────

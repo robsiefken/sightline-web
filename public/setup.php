@@ -2,7 +2,7 @@
 // Browser-based database setup and upgrade page for shared hosting.
 // Open https://your-site/setup.php in a browser. No command line is needed.
 // First install: enter the database settings and run the setup.
-// Upgrade: sign in as an administrator, then select Update database.
+// Upgrade: sign in as a Super Admin, then select Update database.
 
 declare(strict_types=1);
 
@@ -108,7 +108,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $result = ['ok' => false, 'title' => 'Request expired', 'error' => 'Reload this page and try again.'];
     } elseif ($action === 'install') {
         if (!$allowInstall) {
-            $result = ['ok' => false, 'title' => 'Setup is locked', 'error' => 'The database already has user accounts. Sign in as an administrator and use Update database instead.'];
+            $result = ['ok' => false, 'title' => 'Setup is locked', 'error' => 'The database already has user accounts. Sign in as a Super Admin and use Update database instead.'];
         } else {
             $old = [
                 'db_host' => trim((string) ($_POST['db_host'] ?? '')),
@@ -166,7 +166,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $lines = [
                             'Applied ' . $statements . ' schema statements and added the built-in roles, device types and categories.',
                             'Saved the database settings to config/config.php.',
-                            'Open Sightline and create the first administrator account.',
+                            'Open Sightline and create the first Super Admin account.',
                         ];
                     } else {
                         $manualConfig = $php;
@@ -185,7 +185,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!$pdo) {
             $result = ['ok' => false, 'title' => 'Database not reachable', 'error' => $dbError ?: 'The database settings in config/config.php do not connect.'];
         } elseif (!$needsAdmin || !$adminUser) {
-            $result = ['ok' => false, 'title' => 'Administrator sign-in required', 'error' => 'Sign in with an administrator account, then run the update again.'];
+            $result = ['ok' => false, 'title' => 'Super Admin sign-in required', 'error' => 'Sign in with a Super Admin account, then run the update again.'];
         } else {
             try {
                 $statements = web_setup_apply_schema($pdo, $schemaFile);
@@ -284,7 +284,7 @@ function h(string $value): string
     <?php elseif ($result['ok']): ?>
       <div class="card">
         <h2>Next step</h2>
-        <p>Open Sightline in your browser. If this is a new install, the site asks you to create the first administrator account.</p>
+        <p>Open Sightline in your browser. If this is a new install, the site asks you to create the first Super Admin account.</p>
         <div class="row">
           <a class="btn btn--primary" href="/">Open Sightline</a>
           <a class="btn btn--ghost" href="setup.php">Reload setup page</a>
@@ -337,8 +337,8 @@ function h(string $value): string
     </div>
   <?php elseif (!$adminUser): ?>
     <div class="card">
-      <h2>Administrator sign in</h2>
-      <p>This database already has user accounts. Sign in with an account that has the Administrator role to see database status and run schema updates.</p>
+      <h2>Super Admin sign in</h2>
+      <p>This database already has user accounts. Sign in with an account that has the Super Admin role to see database status and run schema updates.</p>
       <div id="login-error" class="notice notice--err" style="display:none"></div>
       <form id="setup-login" autocomplete="on">
         <div class="grid">

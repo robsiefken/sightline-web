@@ -475,7 +475,7 @@ export function NetworkTools() {
 
       <InlineNotice tone="neutral" icon={<Network size={16} />}>
         These checks run from the Sightline server, not from your browser. They can reach only the hosts and ports that the Sightline server can reach. WHOIS and hop location lookups use public internet services.
-        {!terminalAvailable && ' SSH and Telnet terminals are not available on this form. Use the Node app or portable app for terminal sessions.'}
+        {!terminalAvailable && ' SSH and Telnet terminals are not available on this form. Use the Windows portable app for terminal sessions.'}
       </InlineNotice>
 
       <div className="tool-picker" role="group" aria-label="Network tools">

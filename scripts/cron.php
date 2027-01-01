@@ -34,7 +34,7 @@ try {
         echo 'update check: ' . ($result['updateAvailable'] ? 'new version ' . $result['latestVersion'] : (!empty($result['error']) ? $result['error'] : 'up to date')) . "\n";
     }
 
-    // 3. Due schedules. Live scans run from the site app (Node app or portable app), so cron only records the due run and advances the next run.
+    // 3. Due schedules. Live scans run from the site app (the Windows portable app), so cron only records the due run and advances the next run.
     $schedules = db_all('SELECT * FROM schedules WHERE enabled = 1 AND next_run IS NOT NULL AND next_run <= ? ORDER BY next_run ASC LIMIT 20', [$now]);
     foreach ($schedules as $schedule) {
         $seconds = $schedule['cadence'] === 'hourly' ? 3600 : ($schedule['cadence'] === 'weekly' ? 7 * 86400 : 86400);
