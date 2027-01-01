@@ -269,12 +269,8 @@ function web_update_zip_check_staged(string $destDir, array $files): array
  */
 function web_update_extract_zip_with_ziparchive(string $zipPath, string $destDir): array
 {
-    if (!class_exists('ZipArchive')) {
-        throw new RuntimeException('The PHP zip extension is not loaded.');
-    }
     $zip = new ZipArchive();
-    $flags = defined('ZipArchive::RDONLY') ? ZipArchive::RDONLY : 0;
-    if ($zip->open($zipPath, $flags) !== true) {
+    if ($zip->open($zipPath, ZipArchive::RDONLY) !== true) {
         throw new RuntimeException('The update archive is not a valid zip file.');
     }
     try {
@@ -402,7 +398,6 @@ function web_update_extract_zip_pure_php(string $zipPath, string $destDir): arra
         }
         $entries[] = [
             'name' => $name,
-            'flags' => (int) $h['flags'],
             'method' => (int) $h['method'],
             'comp' => (int) $h['comp'],
             'uncomp' => (int) $h['uncomp'],
