@@ -6,7 +6,7 @@ import type { UpdateStatus } from '../model/updates';
 export const APP_VERSION = '1.1.0';
 export const UPDATE_INTERVAL_DAYS = 7;
 export const UPDATE_CHECK_INTERVAL_MS = UPDATE_INTERVAL_DAYS * 24 * 60 * 60 * 1000;
-export const DEFAULT_UPDATE_REPO = 'robsiefken/sightline';
+export const DEFAULT_UPDATE_REPO = 'robsiefken/sightline-web';
 
 interface GitHubReleaseAsset {
   name?: unknown;

@@ -1,5 +1,5 @@
 <?php
-// SSH inventory collector for the PHP site (same probes and field mapping as core/server ssh.ts).
+// SSH inventory collector for the PHP site.
 // Uses the bundled phpseclib 3 library in vendor/phpseclib, so it works without the ssh2
 // PHP extension or an ssh binary. Read-only shell utilities only.
 
@@ -42,7 +42,7 @@ function ssh_config_from_credential(array $row): array
     ];
 }
 
-/** Accept pasted keys with escaped newlines or base64 wrapping (same as the Node collector). */
+/** Accept pasted keys with escaped newlines or base64 wrapping. */
 function ssh_normalize_private_key(string $raw): string
 {
     $key = trim($raw);

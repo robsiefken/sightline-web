@@ -270,7 +270,7 @@ php tests/smoke.php
 
 It covers: UI and SPA fallback, first-run setup, login/logout, password/theme, health, meta, capabilities; sites/people/departments/manufacturers/device types/categories; users, roles, permissions and safeguards; assets CRUD, filters, bulk move, pending changes, exports; scan history, live-scan rejections, findings; overview; credentials, cloud, schedules; update check (newer release, no-release 404); site keys, site sync (site-scoped asset create and update, manual status protection, web note kept, bad keys), queued commands (site scoping, delivery once, results, cancel, revocation); website monitors and alerts; network tools; device images from a mock provider; and the "not available on the PHP site" replies.
 
-Live SSH checks use a small mock SSH server (`tests/mock-ssh-server.cjs`). The smoke test starts it when Node and the `ssh2` package are available (the workspace `node_modules` or `SIGHTLINE_SSH2_MODULE`); otherwise those checks are skipped with a note. They cover SSH credential tests (good and bad password), a range SSH live scan that holds found devices for review, dismissing and adding a found device, asset creation and a later scan that updates the same asset, plus a read-only subnet investigation that adds no assets.
+Live SSH checks use a small mock SSH server (`tests/mock-ssh-server.cjs`). The smoke test starts it when Node and the `ssh2` package are available. Set `SIGHTLINE_SSH2_MODULE` to an `ssh2` package folder (for example `forms/sightline-portable/node_modules/ssh2` in the workspace); otherwise those checks are skipped with a note. They cover SSH credential tests (good and bad password), a range SSH live scan that holds found devices for review, dismissing and adding a found device, asset creation and a later scan that updates the same asset, plus a read-only subnet investigation that adds no assets.
 
 PHP syntax check for every file:
 
@@ -281,7 +281,7 @@ for f in web/*.php public/*.php scripts/*.php tests/*.php; do php -l "$f"; done
 ## Repository layout
 
 ```
-core/               shared module copy (model, status, discovery, updates, ui) - do not edit here; change in robsiefken/sightline
+core/               shared module for the PHP web UI (model, status, discovery, updates, ui)
 public/             web document root: built shared UI (index.html, assets/) and PHP front controller (index.php, router.php, .htaccess)
 web/bootstrap.php   config, PDO, helpers, auth, permissions, shared constants
 web/capabilities.php  what this form can run (/api/capabilities)

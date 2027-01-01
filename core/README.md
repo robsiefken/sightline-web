@@ -1,6 +1,6 @@
 # Sightline shared core
 
-This folder is the shared module for the Sightline forms:
+This folder is the shared module for the PHP web UI. The Windows portable app has its own copy of `core/` in its repo:
 
 - **Portable Windows app** (`robsiefken/sightline-portable`) uses a copy of `core/` in its repo.
 - **PHP website** (`robsiefken/sightline-web`) serves `core/ui` (the same built UI) and uses the same data model and API shape.

@@ -354,7 +354,7 @@ $mockProc = start_server($phpCli, $root, $mockPort, [__DIR__ . '/mock-router.php
 // Optional mock SSH server for live SSH scan tests (needs Node and the ssh2 package).
 $sshPort = 0;
 $sshProc = null;
-$ssh2Module = getenv('SIGHTLINE_SSH2_MODULE') ?: dirname(__DIR__, 3) . '/node_modules/ssh2';
+$ssh2Module = getenv('SIGHTLINE_SSH2_MODULE') ?: dirname(__DIR__, 2) . '/sightline-portable/node_modules/ssh2';
 $nodeBin = getenv('SIGHTLINE_NODE_BIN') ?: 'node';
 $nodePath = trim((string) @shell_exec('command -v ' . escapeshellarg($nodeBin) . ' 2>/dev/null'));
 if ($nodePath !== '' && is_dir($ssh2Module)) {

@@ -36,14 +36,14 @@ export function UpdateCheckCard() {
     }
   }, []);
 
-  const repoUrl = `https://github.com/${status?.repo ?? 'robsiefken/sightline'}/releases`;
+  const repoUrl = `https://github.com/${status?.repo ?? 'robsiefken/sightline-web'}/releases`;
 
   return (
     <section>
       <div className="section-head">
         <div>
           <h2 className="section-title">Updates</h2>
-          <p className="page-sub">Sightline checks its public GitHub repo for a new release once a week on start. Updates never install by themselves.</p>
+          <p className="page-sub">Sightline checks its public GitHub repo for a new release once a week on start.{canUpdateOnServer ? ' Use Update now to install the latest files.' : ''}</p>
         </div>
         <button type="button" className="btn btn--secondary btn--sm" onClick={() => { void checkNow(); }} disabled={checking || loading}>
           {checking ? <><Spinner size={14} /> Checking…</> : <><RefreshCw size={14} /> Check for updates</>}
