@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Boxes, Building2, Factory, Layers, MapPin, Pencil, Plus, Trash2, UserRound, Users } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import type { Department, DeviceType, Manufacturer, Person, Site } from '../../model/types';
 import { apiDelete, apiGet, apiPatch, apiPost, formatDateTime, pluralize, timeAgo } from '../lib/api';
 import { useAppActions, useCapabilities } from '../lib/app-context';
@@ -162,6 +163,18 @@ export function Settings() {
   const { toast, can } = useAppActions();
   const capabilities = useCapabilities();
   const canManageWeb = can('users.manage');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isWebForm = capabilities.form === 'php';
+  const tabs: { key: SettingsTab; label: string }[] = [
+    { key: 'updates', label: 'Updates' },
+    { key: 'sync', label: isWebForm ? 'Remote sites' : 'Web sync' },
+    { key: 'site', label: 'Sites' },
+    { key: 'person', label: 'People' },
+    { key: 'department', label: 'Departments' },
+    { key: 'manufacturer', label: 'Manufacturers' },
+    { key: 'deviceType', label: 'Device types' },
+  ];
+  const tab = tabs.find((item) => item.key === searchParams.get('tab'))?.key ?? 'updates';
   const [sites, setSites] = useState<Site[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -173,7 +186,6 @@ export function Settings() {
   const [deleting, setDeleting] = useState<{ kind: EntityKind; id: string; name: string } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [tab, setTab] = useState<SettingsTab>('updates');
 
   const load = useCallback(() => {
     if (!canManageWeb) {
@@ -202,6 +214,10 @@ export function Settings() {
   useEffect(() => {
     load();
   }, [load]);
+
+  function selectTab(next: SettingsTab) {
+    setSearchParams({ tab: next }, { replace: true });
+  }
 
   function openModal(kind: EntityKind, existing?: { id: string; name: string }) {
     setModal((prev) => ({ open: true, kind, existing, key: prev.key + 1 }));
@@ -246,16 +262,6 @@ export function Settings() {
   const assigned = sites.reduce((sum, site) => sum + site.assetCount, 0);
   const deleteMeta = deleting ? ENTITY_META[deleting.kind] : null;
   const deleteUsesAssets = deleting?.kind === 'site' || deleting?.kind === 'deviceType';
-  const isWebForm = capabilities.form === 'php';
-  const tabs: { key: SettingsTab; label: string }[] = [
-    { key: 'updates', label: 'Updates' },
-    { key: 'sync', label: isWebForm ? 'Remote sites' : 'Web sync' },
-    { key: 'site', label: 'Sites' },
-    { key: 'person', label: 'People' },
-    { key: 'department', label: 'Departments' },
-    { key: 'manufacturer', label: 'Manufacturers' },
-    { key: 'deviceType', label: 'Device types' },
-  ];
   const workspaceTab = tab !== 'updates' && tab !== 'sync';
 
   return (
@@ -270,7 +276,7 @@ export function Settings() {
 
       <div className="status-tabs settings-tabs" role="tablist" aria-label="Settings sections">
         {tabs.map((item) => (
-          <button type="button" key={item.key} role="tab" aria-selected={tab === item.key} className={cx('status-tab', tab === item.key && 'status-tab--active')} onClick={() => setTab(item.key)}>{item.label}</button>
+          <button type="button" key={item.key} role="tab" aria-selected={tab === item.key} className={cx('status-tab', tab === item.key && 'status-tab--active')} onClick={() => selectTab(item.key)}>{item.label}</button>
         ))}
       </div>
 
