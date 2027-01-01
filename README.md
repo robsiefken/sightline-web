@@ -210,6 +210,51 @@ If the database is missing or not reachable, the API returns HTTP 503 with a mes
 - Do not expose `web/`, `scripts/`, `tests/` or `config/` from the web server. Only `public/` is public.
 - The PHP site sends no commands to targets directly. Network tools only run read-only checks from the PHP server. Ping/traceroute need the `ping`/`traceroute` binaries and `exec`; if they are missing or disabled, the tool reports a clear error. Remote commands are queued here and run by the site app; the site app limits pings and live scans to private networks.
 
+## Troubleshooting
+
+### Error 500 after uploading only the public folder
+
+If `/` loads the Sightline page but `/setup.php`, `/update.php` and `/api/health` return error 500, the web server probably serves only the files from `public/`. Setup needs the `web/` folder one level above `public/`.
+
+Check that your app folder has this layout:
+
+```text
+sightline-web/
+  public/
+    setup.php
+    index.php
+    update.php
+    router.php
+    .htaccess
+    index.html
+    assets/
+  web/
+    bootstrap.php
+    setup_web.php
+    schema.sql
+  scripts/
+  config/
+  core/
+  vendor/
+  logs/
+  README.md
+  LICENSE
+```
+
+Upload the complete `sightline-web` folder, not just the files inside `public/`. Then point the domain document root to the `public` folder, for example `/home/USER/sightline-web/public`. The document root must end with `/public`.
+
+The updated `public/setup.php` checks for `web/bootstrap.php`, `web/setup_web.php` and `web/schema.sql`. If they are missing, it shows a page with the missing files and the expected folder layout instead of a blank error 500. If you still see a blank error 500, the server may be running an older copy of `setup.php`; upload the latest `public/setup.php` and check the PHP version is 8.1 or newer.
+
+To check the layout over SSH, run:
+
+```bash
+cd /home/USER/sightline-web
+ls -la public/setup.php web/bootstrap.php web/setup_web.php web/schema.sql
+php -v
+```
+
+Replace `/home/USER/sightline-web` with your real app folder. If one of the files is missing, upload the complete `sightline-web` folder again. If the document root points to `sightline-web` instead of `sightline-web/public`, change it in the hosting panel.
+
 ## Tests
 
 The end-to-end smoke test uses real PHP, real MySQL and mock HTTP servers (GitHub releases, RDAP, website up/down) and a real PHP built-in server for the site. It resets the tables of a test database whose name ends in `_test`.

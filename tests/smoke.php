@@ -169,6 +169,35 @@ function smoke_remove_dir(string $dir): void
     @rmdir($dir);
 }
 
+function smoke_test_setup_missing_web_files(): void
+{
+    global $phpCli;
+    $base = sys_get_temp_dir() . '/sightline-smoke-missing-web-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    if (!mkdir($base, 0700, true) && !is_dir($base)) {
+        check('create temp folder for missing web files test', false, $base);
+        return;
+    }
+    $logFile = $base . '/server.log';
+    $proc = null;
+    try {
+        mkdir($base . '/public', 0700, true);
+        copy(__DIR__ . '/../public/setup.php', $base . '/public/setup.php');
+        $port = free_port();
+        $proc = start_server($phpCli, $base, $port, ['-t', 'public'], [], $logFile);
+        $ch = curl_init("http://127.0.0.1:$port/setup.php");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+        $body = (string) curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        check('setup page explains missing web folder files', $status === 500 && str_contains($body, 'web/bootstrap.php, web/setup_web.php, web/schema.sql') && str_contains($body, 'Upload the complete') && str_contains($body, 'document root'), "status $status body " . substr($body, 0, 300));
+    } finally {
+        if ($proc !== null) {
+            stop_server($proc);
+        }
+        smoke_remove_dir($base);
+    }
+}
+
 function smoke_test_update_zip_extraction(): void
 {
     global $root;
@@ -697,6 +726,7 @@ try {
         check('update page hides update controls from a viewer', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
         $r = req('GET', '/update.php?check=1', null, $adminJar);
         check('update page shows the latest GitHub commit to an administrator', $r['status'] === 200 && str_contains($r['body'], 'Version status') && str_contains($r['body'], 'abcdef1') && str_contains($r['body'], 'Latest web update from the mock server') && str_contains($r['body'], 'Update now') && str_contains($r['body'], 'Installed version') && str_contains($r['body'], 'name="action" value="update"'), 'status ' . $r['status']);
+        smoke_test_setup_missing_web_files();
         smoke_test_update_zip_extraction();
 
 
