@@ -13,6 +13,7 @@ header('Cache-Control: no-store');
 header('Content-Type: text/html; charset=utf-8');
 
 require_once __DIR__ . '/web-files-check.php';
+sightline_check_php_version();
 sightline_check_web_files(['bootstrap.php', 'setup_web.php', 'schema.sql']);
 
 require_once __DIR__ . '/../web/bootstrap.php';

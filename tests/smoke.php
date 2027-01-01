@@ -184,6 +184,7 @@ function smoke_test_missing_web_files_pages(): void
         foreach (['index.php', 'setup.php', 'update.php', 'web-files-check.php'] as $file) {
             copy(__DIR__ . '/../public/' . $file, $base . '/public/' . $file);
         }
+        file_put_contents($base . '/public/php-version-test.php', "<?php\nrequire __DIR__ . '/web-files-check.php';\nsightline_check_php_version(80000, '8.0.30');\n");
         $port = free_port();
         $proc = start_server($phpCli, $base, $port, ['-t', 'public'], [], $logFile);
         $checks = [
@@ -199,6 +200,12 @@ function smoke_test_missing_web_files_pages(): void
             curl_close($ch);
             check($label, $status === 500 && str_contains($body, $missingList) && str_contains($body, 'Upload the complete') && str_contains($body, 'document root'), "status $status body " . substr($body, 0, 300));
         }
+        $ch = curl_init("http://127.0.0.1:$port/php-version-test.php");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+        $body = (string) curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        check('old PHP version page explains version problem', $status === 500 && str_contains($body, 'Sightline needs PHP 8.1 or newer') && str_contains($body, '8.0.30') && str_contains($body, 'MultiPHP Manager'), "status $status body " . substr($body, 0, 300));
     } finally {
         if ($proc !== null) {
             stop_server($proc);

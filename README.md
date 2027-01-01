@@ -245,7 +245,7 @@ sightline-web/
 
 Upload the complete `sightline-web` folder, not just the files inside `public/`. Then point the domain document root to the `public` folder, for example `/home/USER/sightline-web/public`. The document root must end with `/public`.
 
-The updated `public/index.php`, `public/setup.php` and `public/update.php` check for the required `web/` files before they load them. They share `public/web-files-check.php`. If files are missing, these pages show a page with the missing files and the expected folder layout instead of a blank error 500. Always upload `public/web-files-check.php` together with `public/index.php`, `public/setup.php` and `public/update.php`. If you still see a blank error 500, the server may be running an older copy of `index.php`, `setup.php` or `update.php`; upload all four files and check the PHP version is 8.1 or newer.
+The updated `public/index.php`, `public/setup.php` and `public/update.php` check for the required `web/` files before they load them. They share `public/web-files-check.php`. If files are missing, these pages show a page with the missing files and the expected folder layout instead of a blank error 500. `setup.php` and `update.php` also show a clear PHP version error page when the server runs PHP older than 8.1. Always upload `public/web-files-check.php` together with `public/index.php`, `public/setup.php` and `public/update.php`. If you still see a blank error 500, the server may be running an older copy of `index.php`, `setup.php` or `update.php`; upload all four files and check the PHP version is 8.1 or newer.
 
 To check the layout over SSH, run:
 
