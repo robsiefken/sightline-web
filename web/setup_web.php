@@ -74,7 +74,24 @@ function web_setup_apply_schema(PDO $pdo, string $schemaFile): int
         $pdo->exec($statement);
         $count++;
     }
+    web_setup_drop_legacy_columns($pdo);
     return $count;
+}
+
+/** Drop columns left by older versions (Demo lab cleanup). */
+function web_setup_drop_legacy_columns(PDO $pdo): int
+{
+    $stmt = $pdo->prepare("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'is_demo'");
+    $stmt->execute();
+    $dropped = 0;
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $table) {
+        if (preg_match('/^[A-Za-z0-9_]+$/', (string) $table) !== 1) {
+            continue;
+        }
+        $pdo->exec("ALTER TABLE `$table` DROP COLUMN `is_demo`");
+        $dropped++;
+    }
+    return $dropped;
 }
 
 /** Add the built-in roles, device types and categories when they are missing. */

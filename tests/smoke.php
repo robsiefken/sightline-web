@@ -229,10 +229,18 @@ try {
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
     );
     $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-    foreach (['sessions', 'site_agents', 'website_alerts', 'website_checks', 'website_monitors', 'findings', 'assets', 'scans', 'credentials', 'cloud_accounts', 'schedules', 'activity', 'app_settings', 'users', 'sites', 'people', 'departments', 'manufacturers', 'categories', 'device_types', 'roles'] as $table) {
+    foreach (['sessions', 'site_agents', 'site_commands', 'website_alerts', 'website_checks', 'website_monitors', 'findings', 'assets', 'scan_candidates', 'subnet_scans', 'scans', 'credentials', 'cloud_accounts', 'schedules', 'activity', 'app_settings', 'users', 'sites', 'people', 'departments', 'manufacturers', 'categories', 'device_types', 'roles'] as $table) {
         $pdo->exec("DELETE FROM `$table`");
     }
     $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+    $schemaFile = __DIR__ . '/../web/schema.sql';
+    $schemaSql = (string) file_get_contents($schemaFile);
+    check('schema has no legacy demo column', preg_match('/\bis_demo\b/i', $schemaSql) !== 1);
+    require_once __DIR__ . '/../web/setup_web.php';
+    $pdo->exec('ALTER TABLE assets ADD COLUMN is_demo TINYINT(1) NOT NULL DEFAULT 0');
+    web_setup_apply_schema($pdo, $schemaFile);
+    $legacyColumns = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'is_demo'")->fetchColumn();
+    check('schema upgrade drops the legacy demo column', $legacyColumns === 0, $legacyColumns . ' is_demo columns left');
     $now = gmdate('Y-m-d\TH:i:s') . '.000Z';
     $all = ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view', 'integrations.manage', 'users.manage'];
     $roleStmt = $pdo->prepare('INSERT INTO roles (id, name, description, permissions, is_builtin, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
@@ -661,8 +669,10 @@ try {
     check('cloud sync explains it is not available', $r['status'] === 501 && str_contains($r['json']['error'] ?? '', 'not available'));
     $r = req('GET', '/api/cloud', null, $adminJar);
     check('cloud list returns items', $r['status'] === 200 && count($r['json']['items'] ?? []) === 1);
+    $r = req('POST', '/api/schedules', ['target' => '192.168.10.0/24', 'mode' => 'batch', 'profile' => 'quick', 'cadence' => 'daily'], $adminJar);
+    check('non-live schedule mode is rejected', $r['status'] === 400 && str_contains($r['json']['error'] ?? '', 'Scan mode must be live'), 'status ' . $r['status'] . ' ' . $r['body']);
     $r = req('POST', '/api/schedules', ['target' => '192.168.10.0/24', 'profile' => 'quick', 'cadence' => 'daily'], $adminJar);
-    check('create schedule', $r['status'] === 201 && ($r['json']['schedule']['cadence'] ?? '') === 'daily');
+    check('create schedule', $r['status'] === 201 && ($r['json']['schedule']['cadence'] ?? '') === 'daily' && ($r['json']['schedule']['mode'] ?? '') === 'live');
     $scheduleId = $r['json']['schedule']['id'] ?? '';
     $r = req('PATCH', '/api/schedules/' . $scheduleId, ['enabled' => false], $adminJar);
     check('pause schedule', $r['status'] === 200 && ($r['json']['schedule']['enabled'] ?? true) === false);

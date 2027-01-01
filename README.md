@@ -221,7 +221,7 @@ export SIGHTLINE_DB_HOST=127.0.0.1 SIGHTLINE_DB_PORT=3306 SIGHTLINE_DB_NAME=sigh
        SIGHTLINE_APP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 php scripts/setup.php --force
 
-# 2. Run the smoke test (about 174 checks: UI, auth, CRUD, scans, updates, remote site sync and commands, monitors, tools, subnet scans)
+# 2. Run the smoke test (about 200 checks: UI, auth, CRUD, scans, updates, remote site sync and commands, monitors, tools, subnet scans)
 php tests/smoke.php
 ```
 

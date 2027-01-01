@@ -134,6 +134,8 @@ try {
         $pdo->exec($statement);
         $count++;
     }
+    require_once $root . '/web/setup_web.php';
+    web_setup_drop_legacy_columns($pdo);
     echo "OK ($count statements)\n";
 } catch (PDOException $e) {
     echo "FAIL\n";
