@@ -257,7 +257,6 @@ export function Assets() {
         <div className="page-head__actions">
           <a className="btn btn--secondary" href={exportHref} download><ArrowDownToLine size={15} /> Export CSV</a>
           {canEdit && <button type="button" className="btn btn--secondary" onClick={() => { setManualError(null); setAddOpen(true); }}><Plus size={16} /> Add manually</button>}
-          {can('discovery.run') && <button type="button" className="btn btn--primary" onClick={() => openScan()}><Radar size={16} /> New scan</button>}
         </div>
       </div>
 

@@ -246,10 +246,10 @@ export function Settings() {
   const assigned = sites.reduce((sum, site) => sum + site.assetCount, 0);
   const deleteMeta = deleting ? ENTITY_META[deleting.kind] : null;
   const deleteUsesAssets = deleting?.kind === 'site' || deleting?.kind === 'deviceType';
-  const canSync = capabilities.siteSync || capabilities.form === 'php';
+  const isWebForm = capabilities.form === 'php';
   const tabs: { key: SettingsTab; label: string }[] = [
     { key: 'updates', label: 'Updates' },
-    ...(canSync ? [{ key: 'sync' as const, label: capabilities.siteSync ? 'Web sync' : 'Remote sites' }] : []),
+    { key: 'sync', label: isWebForm ? 'Remote sites' : 'Web sync' },
     { key: 'site', label: 'Sites' },
     { key: 'person', label: 'People' },
     { key: 'department', label: 'Departments' },
@@ -275,7 +275,7 @@ export function Settings() {
       </div>
 
       {tab === 'updates' && <UpdateCheckCard />}
-      {tab === 'sync' && (capabilities.siteSync ? <WebSyncCard /> : capabilities.form === 'php' ? <RemoteSitesCard /> : null)}
+      {tab === 'sync' && (isWebForm ? <RemoteSitesCard /> : <WebSyncCard />)}
 
       {workspaceTab && (
         <>

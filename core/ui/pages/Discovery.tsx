@@ -244,11 +244,6 @@ export function Discovery() {
           <h1>Discovery</h1>
           <p className="page-sub">Sweep your network, pull facts over SNMP, LLDP, WMI and SSH, and keep the inventory fresh on a schedule.</p>
         </div>
-        {canRun && (
-          <div className="page-head__actions">
-            <button type="button" className="btn btn--primary" onClick={() => openScan()}><Plus size={16} /> New scan</button>
-          </div>
-        )}
       </div>
 
       {error && <InlineNotice tone="error">{error} <button className="link-btn" onClick={() => load()}>Try again</button></InlineNotice>}
