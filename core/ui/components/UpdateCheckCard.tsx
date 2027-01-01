@@ -2,10 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import type { UpdateStatus } from '../../model/updates';
 import { apiGet, apiPost, formatDateTime, timeAgo } from '../lib/api';
+import { useCapabilities } from '../lib/app-context';
 import { InlineNotice, Spinner } from './ui';
 
 /** Settings card that checks the app's public GitHub repo for a new release. */
 export function UpdateCheckCard() {
+  const capabilities = useCapabilities();
+  const canUpdateOnServer = capabilities.form === 'php';
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
@@ -64,7 +67,11 @@ export function UpdateCheckCard() {
                     {status.releaseName ? ` ${status.releaseName}.` : ''} You have {status.currentVersion}.
                   </InlineNotice>
                   <div style={{ marginTop: 10, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    {status.downloadUrl && (
+                    {canUpdateOnServer ? (
+                      <a className="btn btn--primary btn--sm" href="/update.php">
+                        <RefreshCw size={14} /> Update now
+                      </a>
+                    ) : status.downloadUrl && (
                       <a className="btn btn--primary btn--sm" href={status.downloadUrl} target="_blank" rel="noreferrer">
                         <Download size={14} /> Download version {status.latestVersion}
                       </a>

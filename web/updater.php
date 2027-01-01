@@ -1,8 +1,9 @@
 <?php
 // Direct in-browser updates from the public GitHub repository.
 // The update page downloads the latest branch archive on the server, unpacks it
-// with pure PHP (no ZipArchive or command line needed), backs up replaced files,
-// copies the new files and applies the database schema. config/ and logs/ stay untouched.
+// with ZipArchive when it is available (or pure PHP when it is missing), backs up
+// replaced files, copies the new files and applies the database schema. config/
+// and logs/ stay untouched.
 
 declare(strict_types=1);
 
@@ -177,10 +178,179 @@ function web_update_download_archive(string $url, string $destPath, int $maxByte
 }
 
 /**
- * Extract a zip archive with pure PHP. Returns the list of relative file paths.
- * GitHub archives have one top-level folder; it is removed.
+ * Pick the single top-level folder that GitHub adds to branch archives.
+ * Returns '' when the files do not share one top folder.
+ */
+function web_update_zip_prefix(array $names): string
+{
+    $first = null;
+    $common = true;
+    foreach ($names as $rawName) {
+        if (str_ends_with($rawName, '/')) {
+            continue;
+        }
+        $parts = explode('/', $rawName, 2);
+        if (count($parts) < 2 || $parts[0] === '') {
+            $common = false;
+            break;
+        }
+        if ($first === null) {
+            $first = $parts[0];
+        } elseif ($parts[0] !== $first) {
+            $common = false;
+            break;
+        }
+    }
+    return $common && $first !== null ? $first . '/' : '';
+}
+
+/**
+ * Check one archive file name. Returns the safe relative name, or null when the
+ * file is a folder entry, a hidden file, a protected folder or a symbolic link.
+ * Throws RuntimeException for an unsafe path.
+ */
+function web_update_zip_safe_name(string $rawName, string $prefix, int $mode): ?string
+{
+    if (str_starts_with($rawName, $prefix)) {
+        $name = substr($rawName, strlen($prefix));
+    } elseif ($prefix !== '') {
+        throw new RuntimeException('The update archive contains a file outside its top folder.');
+    } else {
+        $name = $rawName;
+    }
+    if ($name === '' || str_contains($name, "\0") || str_contains($name, '\\') || str_starts_with($name, '/') || preg_match('/^[A-Za-z]:/', $name) === 1) {
+        throw new RuntimeException('The update archive contains an unsafe file path.');
+    }
+    $parts = explode('/', $name);
+    foreach ($parts as $part) {
+        if ($part === '' || $part === '.' || $part === '..') {
+            throw new RuntimeException('The update archive contains an unsafe file path.');
+        }
+    }
+    $top = strtolower($parts[0]);
+    $protected = ['config', 'logs', 'storage', 'data', 'vendor_backup'];
+    if ($top === '' || str_starts_with($top, '.') || in_array($top, $protected, true) || $mode === 0xA000) {
+        return null;
+    }
+    return $name;
+}
+
+/** Write one staged update file. */
+function web_update_zip_write_file(string $destDir, string $name, string $contents): void
+{
+    $target = $destDir . '/' . $name;
+    $dir = dirname($target);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+        throw new RuntimeException('Cannot create a folder for the update.');
+    }
+    if (@file_put_contents($target, $contents) === false) {
+        throw new RuntimeException('Cannot write a file from the update archive.');
+    }
+    @chmod($target, 0644);
+}
+
+/** Check that the staged files look like the Sightline web app. */
+function web_update_zip_check_staged(string $destDir, array $files): array
+{
+    foreach (['public/index.php', 'public/index.html', 'web/bootstrap.php', 'web/schema.sql'] as $required) {
+        if (!is_file($destDir . '/' . $required)) {
+            throw new RuntimeException('The GitHub archive does not look like the Sightline web app.');
+        }
+    }
+    if (!$files) {
+        throw new RuntimeException('The update archive has no files.');
+    }
+    return $files;
+}
+
+/**
+ * Extract a zip archive with the ZipArchive extension. Returns the list of
+ * relative file paths. Throws on a bad archive; does not fall back.
+ */
+function web_update_extract_zip_with_ziparchive(string $zipPath, string $destDir): array
+{
+    if (!class_exists('ZipArchive')) {
+        throw new RuntimeException('The PHP zip extension is not loaded.');
+    }
+    $zip = new ZipArchive();
+    $flags = defined('ZipArchive::RDONLY') ? ZipArchive::RDONLY : 0;
+    if ($zip->open($zipPath, $flags) !== true) {
+        throw new RuntimeException('The update archive is not a valid zip file.');
+    }
+    try {
+        $entryCount = (int) $zip->numFiles;
+        if ($entryCount < 1 || $entryCount > 5000) {
+            throw new RuntimeException('The update archive has an invalid number of files.');
+        }
+        $entries = [];
+        $names = [];
+        for ($i = 0; $i < $entryCount; $i++) {
+            $info = $zip->statIndex($i);
+            if (!is_array($info) || !isset($info['name']) || !is_string($info['name'])) {
+                throw new RuntimeException('The update archive has a damaged file entry.');
+            }
+            $entries[] = ['index' => $i, 'info' => $info];
+            $names[] = $info['name'];
+        }
+        $prefix = web_update_zip_prefix($names);
+        $files = [];
+        $totalOut = 0;
+        foreach ($entries as $entry) {
+            $index = $entry['index'];
+            $info = $entry['info'];
+            $rawName = $info['name'];
+            if (str_ends_with($rawName, '/')) {
+                continue;
+            }
+            $opsys = 0;
+            $eattr = 0;
+            $mode = 0;
+            if (method_exists($zip, 'getExternalAttributesIndex') && $zip->getExternalAttributesIndex($index, $opsys, $eattr)) {
+                $mode = ((int) $eattr >> 16) & 0xF000;
+            }
+            $name = web_update_zip_safe_name($rawName, $prefix, $mode);
+            if ($name === null) {
+                continue;
+            }
+            $size = isset($info['size']) ? (int) $info['size'] : -1;
+            if ($size < 0) {
+                throw new RuntimeException('The update archive has an invalid file size.');
+            }
+            if ($totalOut + $size > 83886080) {
+                throw new RuntimeException('The update archive is too large to unpack.');
+            }
+            $out = $zip->getFromIndex($index);
+            if ($out === false) {
+                throw new RuntimeException('The update archive has a damaged compressed file.');
+            }
+            if (strlen($out) !== $size) {
+                throw new RuntimeException('The update archive file size does not match.');
+            }
+            $totalOut += strlen($out);
+            web_update_zip_write_file($destDir, $name, $out);
+            $files[] = $name;
+        }
+    } finally {
+        $zip->close();
+    }
+    return web_update_zip_check_staged($destDir, $files);
+}
+
+/**
+ * Extract a zip archive. Uses ZipArchive when it exists, otherwise pure PHP.
+ * Returns the list of relative file paths. GitHub archives have one top-level
+ * folder; it is removed.
  */
 function web_update_extract_zip(string $zipPath, string $destDir): array
+{
+    if (class_exists('ZipArchive')) {
+        return web_update_extract_zip_with_ziparchive($zipPath, $destDir);
+    }
+    return web_update_extract_zip_pure_php($zipPath, $destDir);
+}
+
+/** Extract a zip archive with pure PHP when ZipArchive is missing. */
+function web_update_extract_zip_pure_php(string $zipPath, string $destDir): array
 {
     if (!function_exists('gzinflate')) {
         throw new RuntimeException('The PHP zlib extension is needed to unpack updates.');
@@ -245,31 +415,7 @@ function web_update_extract_zip(string $zipPath, string $destDir): array
         }
     }
 
-    // Remove the single top-level folder that GitHub adds to branch archives.
-    $prefix = '';
-    $first = null;
-    $common = true;
-    foreach ($entries as $entry) {
-        if (str_ends_with($entry['name'], '/')) {
-            continue;
-        }
-        $parts = explode('/', $entry['name'], 2);
-        if (count($parts) < 2 || $parts[0] === '') {
-            $common = false;
-            break;
-        }
-        if ($first === null) {
-            $first = $parts[0];
-        } elseif ($parts[0] !== $first) {
-            $common = false;
-            break;
-        }
-    }
-    if ($common && $first !== null) {
-        $prefix = $first . '/';
-    }
-
-    $protected = ['config', 'logs', 'storage', 'data', 'vendor_backup'];
+    $prefix = web_update_zip_prefix(array_column($entries, 'name'));
     $files = [];
     $totalOut = 0;
     foreach ($entries as $entry) {
@@ -277,29 +423,10 @@ function web_update_extract_zip(string $zipPath, string $destDir): array
         if (str_ends_with($rawName, '/')) {
             continue;
         }
-        if (str_starts_with($rawName, $prefix)) {
-            $name = substr($rawName, strlen($prefix));
-        } elseif ($prefix !== '') {
-            throw new RuntimeException('The update archive contains a file outside its top folder.');
-        } else {
-            $name = $rawName;
-        }
-        if ($name === '' || str_contains($name, "\0") || str_contains($name, '\\') || str_starts_with($name, '/') || preg_match('/^[A-Za-z]:/', $name) === 1) {
-            throw new RuntimeException('The update archive contains an unsafe file path.');
-        }
-        $parts = explode('/', $name);
-        foreach ($parts as $part) {
-            if ($part === '' || $part === '.' || $part === '..') {
-                throw new RuntimeException('The update archive contains an unsafe file path.');
-            }
-        }
-        $top = strtolower($parts[0]);
-        if ($top === '' || str_starts_with($top, '.') || in_array($top, $protected, true)) {
-            continue;
-        }
         $mode = ($entry['eattr'] >> 16) & 0xF000;
-        if ($mode === 0xA000) {
-            continue; // skip symbolic links
+        $name = web_update_zip_safe_name($rawName, $prefix, $mode);
+        if ($name === null) {
+            continue;
         }
         if ($entry['comp'] < 0 || $entry['uncomp'] < 0 || $entry['offset'] < 0 || $entry['offset'] + 30 > $len) {
             throw new RuntimeException('The update archive has an invalid file size or offset.');
@@ -333,27 +460,11 @@ function web_update_extract_zip(string $zipPath, string $destDir): array
         if ($totalOut > 83886080) {
             throw new RuntimeException('The update archive is too large to unpack.');
         }
-        $target = $destDir . '/' . $name;
-        $dir = dirname($target);
-        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
-            throw new RuntimeException('Cannot create a folder for the update.');
-        }
-        if (@file_put_contents($target, $out) === false) {
-            throw new RuntimeException('Cannot write a file from the update archive.');
-        }
-        @chmod($target, 0644);
+        web_update_zip_write_file($destDir, $name, $out);
         $files[] = $name;
     }
 
-    foreach (['public/index.php', 'public/index.html', 'web/bootstrap.php', 'web/schema.sql'] as $required) {
-        if (!is_file($destDir . '/' . $required)) {
-            throw new RuntimeException('The GitHub archive does not look like the Sightline web app.');
-        }
-    }
-    if (!$files) {
-        throw new RuntimeException('The update archive has no files.');
-    }
-    return $files;
+    return web_update_zip_check_staged($destDir, $files);
 }
 
 /** Read SIGHTLINE_VERSION from a staged copy of bootstrap.php. */

@@ -141,7 +141,7 @@ The old standalone agent API (`/api/agent/config`, `/api/agent/heartbeat`, `/api
 Open `https://your-site/update.php` in a browser and sign in as an Administrator. Select **Update now**.
 
 - The server downloads the latest branch archive (`main` by default) of `robsiefken/sightline-web` from GitHub directly. You do not download a file to your computer and you do not need a terminal.
-- It unpacks the archive with pure PHP (the curl and zlib extensions are needed; ZipArchive is not needed), validates the files, backs up files it will replace, copies the new app files and runs the database schema and default seed rows. Existing data stays in place.
+- It unpacks the archive with the PHP ZipArchive extension when it is available, and falls back to pure PHP when ZipArchive is missing (the curl extension is needed, plus zlib for the fallback). It validates the files, backs up files it will replace, copies the new app files and runs the database schema and default seed rows. Existing data stays in place.
 - It keeps `config/`, `logs/`, `storage/` and `data/` untouched. Other files you added outside the repo files also stay.
 - If a step fails, the page restores the backed-up old files and shows the error. The app folder must be writable by PHP; a permission error names the file or folder to fix in your hosting control panel.
 - The installed commit is saved in the `app_settings` table. The page shows the installed commit, the latest GitHub commit and whether they match. Use **Check and update again** to reinstall the same commit and repair changed files.
@@ -254,7 +254,7 @@ web/device_image.php  device image lookup and cache
 web/monitors.php    website monitors, checks, alerts
 web/tools.php       DNS, URL, WHOIS/RDAP, port, ping, traceroute
 web/updates.php     weekly update check
-web/updater.php     direct GitHub updater (download, pure-PHP unzip, backup, file copy, schema)
+web/updater.php     direct GitHub updater (download, ZipArchive with pure-PHP fallback unzip, backup, file copy, schema)
 web/agents.php      site sync endpoints, queued site commands, site key management
 web/schema.sql      MySQL schema (data model matching core/model/types.ts)
 scripts/setup.php   database setup script

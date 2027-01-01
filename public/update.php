@@ -295,7 +295,7 @@ function h(string $value): string
     <div class="card">
       <h2>What the update does</h2>
       <p>It downloads the latest <code><?= h($branch) ?></code> archive of <code><?= h($repo) ?></code> from GitHub on the server. It backs up the files it replaces, so if a step fails it can restore the old files. It never changes <code>config/config.php</code> or your logs. It runs the database schema and adds default rows when they are missing.</p>
-      <p class="hint">The app folder must be writable by PHP, and PHP needs the curl and zlib extensions. If the update fails with a permission error, check the folder owner and file permissions in your hosting control panel. Keep this page private because it can change site files.</p>
+      <p class="hint">The app folder must be writable by PHP, and PHP needs the curl extension plus either ZipArchive or zlib. If the update fails with a permission error, check the folder owner and file permissions in your hosting control panel. Keep this page private because it can change site files.</p>
     </div>
   <?php endif; ?>
 
