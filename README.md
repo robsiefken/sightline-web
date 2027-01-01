@@ -255,6 +255,20 @@ Replace `/home/USER/sightline-web` with your real app folder. If one of the file
 
 ## Tests
 
+### Settings UI tests
+
+Install the local test packages, then run the Settings UI tests:
+
+```bash
+npm install
+npm run typecheck
+npm test
+```
+
+`npm run typecheck` runs `tsc --noEmit` on `core/` and `tests/`. `npm test` runs Vitest and checks the Settings tabs, the `?tab=` URL value and the permission rules.
+
+### End-to-end smoke test
+
 The end-to-end smoke test uses real PHP, real MySQL and mock HTTP servers (GitHub releases, RDAP, website up/down) and a real PHP built-in server for the site. It resets the tables of a test database whose name ends in `_test`.
 
 ```bash
@@ -264,13 +278,16 @@ export SIGHTLINE_DB_HOST=127.0.0.1 SIGHTLINE_DB_PORT=3306 SIGHTLINE_DB_NAME=sigh
        SIGHTLINE_APP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 php scripts/setup.php --force
 
-# 2. Run the smoke test (about 200 checks: UI, auth, CRUD, scans, updates, remote site sync and commands, monitors, tools, subnet scans)
+# 2. Install test packages (optional; adds ssh2 for the mock SSH server)
+npm install
+
+# 3. Run the smoke test (about 200 checks: UI, auth, CRUD, scans, updates, remote site sync and commands, monitors, tools, subnet scans)
 php tests/smoke.php
 ```
 
 It covers: UI and SPA fallback, first-run setup, login/logout, password/theme, health, meta, capabilities; sites/people/departments/manufacturers/device types/categories; users, roles, permissions and safeguards; assets CRUD, filters, bulk move, pending changes, exports; scan history, live-scan rejections, findings; overview; credentials, cloud, schedules; update check (newer release, no-release 404); site keys, site sync (site-scoped asset create and update, manual status protection, web note kept, bad keys), queued commands (site scoping, delivery once, results, cancel, revocation); website monitors and alerts; network tools; device images from a mock provider; and the "not available on the PHP site" replies.
 
-Live SSH checks use a small mock SSH server (`tests/mock-ssh-server.cjs`). The smoke test starts it when Node and the `ssh2` package are available. Set `SIGHTLINE_SSH2_MODULE` to an `ssh2` package folder (for example `forms/sightline-portable/node_modules/ssh2` in the workspace); otherwise those checks are skipped with a note. They cover SSH credential tests (good and bad password), a range SSH live scan that holds found devices for review, dismissing and adding a found device, asset creation and a later scan that updates the same asset, plus a read-only subnet investigation that adds no assets.
+Live SSH checks use a small mock SSH server (`tests/mock-ssh-server.cjs`). The smoke test starts it when Node and the local `ssh2` package from `npm install` are available. Set `SIGHTLINE_SSH2_MODULE` to another `ssh2` package folder to override the local one; otherwise those checks are skipped with a note. They cover SSH credential tests (good and bad password), a range SSH live scan that holds found devices for review, dismissing and adding a found device, asset creation and a later scan that updates the same asset, plus a read-only subnet investigation that adds no assets.
 
 PHP syntax check for every file:
 
