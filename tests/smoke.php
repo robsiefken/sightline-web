@@ -154,6 +154,73 @@ function jar_file(string $name): string
     return $file;
 }
 
+function smoke_remove_dir(string $dir): void
+{
+    if (!is_dir($dir)) {
+        return;
+    }
+    foreach (scandir($dir) ?: [] as $item) {
+        if ($item === '.' || $item === '..') {
+            continue;
+        }
+        $path = $dir . '/' . $item;
+        is_dir($path) ? smoke_remove_dir($path) : @unlink($path);
+    }
+    @rmdir($dir);
+}
+
+function smoke_test_update_zip_extraction(): void
+{
+    global $root;
+    require_once $root . '/web/updater.php';
+    $base = sys_get_temp_dir() . '/sightline-smoke-zip-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    if (!mkdir($base, 0700, true) && !is_dir($base)) {
+        check('create temp folder for update zip test', false, $base);
+        return;
+    }
+    try {
+        $zipPath = $base . '/archive.zip';
+        $zip = new ZipArchive();
+        $opened = $zip->open($zipPath, ZipArchive::CREATE);
+        if ($opened !== true) {
+            check('build a test update zip archive', false, 'ZipArchive open error ' . $opened);
+            return;
+        }
+        $zip->addFromString('repo-main/public/index.php', "<?php echo 'smoke';\n");
+        $zip->addFromString('repo-main/public/index.html', '<html>smoke</html>');
+        $zip->addFromString('repo-main/web/bootstrap.php', "<?php const SIGHTLINE_VERSION = '1.3.0';\n");
+        $zip->addFromString('repo-main/web/schema.sql', "SELECT 1;\n");
+        $zip->addFromString('repo-main/config/config.php', 'keep');
+        $zip->addFromString('repo-main/.hidden/file', 'skip');
+        $zip->close();
+
+        $expected = ['public/index.html', 'public/index.php', 'web/bootstrap.php', 'web/schema.sql'];
+        $paths = [
+            'ZipArchive' => 'web_update_extract_zip_with_ziparchive',
+            'pure PHP' => 'web_update_extract_zip_pure_php',
+        ];
+        foreach ($paths as $label => $extractor) {
+            $dest = $base . '/' . ($label === 'pure PHP' ? 'pure' : 'ziparchive');
+            mkdir($dest, 0700, true);
+            $files = $extractor($zipPath, $dest);
+            sort($files);
+            check($label . ' update extraction returns the app files', $files === $expected, json_encode($files));
+            check($label . ' update extraction writes file contents', is_file($dest . '/web/bootstrap.php') && str_contains((string) file_get_contents($dest . '/web/bootstrap.php'), "'1.3.0'"), 'missing extracted file');
+            check($label . ' update extraction skips protected and hidden files', !file_exists($dest . '/config/config.php') && !file_exists($dest . '/.hidden/file'), 'protected file was extracted');
+            $badZip = $base . '/bad.zip';
+            file_put_contents($badZip, 'not a zip archive');
+            try {
+                $extractor($badZip, $dest . '-bad');
+                check($label . ' update extraction rejects a bad zip', false, 'no exception thrown');
+            } catch (RuntimeException $e) {
+                check($label . ' update extraction rejects a bad zip', str_contains($e->getMessage(), 'not a valid zip file'), $e->getMessage());
+            }
+        }
+    } finally {
+        smoke_remove_dir($base);
+    }
+}
+
 // ── Prepare the test database ───────────────────────────────────────────────
 try {
     $pdo = new PDO(
@@ -581,6 +648,7 @@ try {
         check('update page hides update controls from a viewer', $r['status'] === 200 && str_contains($r['body'], 'Administrator sign in') && !str_contains($r['body'], 'Update now'), 'status ' . $r['status']);
         $r = req('GET', '/update.php?check=1', null, $adminJar);
         check('update page shows the latest GitHub commit to an administrator', $r['status'] === 200 && str_contains($r['body'], 'Version status') && str_contains($r['body'], 'abcdef1') && str_contains($r['body'], 'Latest web update from the mock server') && str_contains($r['body'], 'Update now') && str_contains($r['body'], 'Installed version') && str_contains($r['body'], 'name="action" value="update"'), 'status ' . $r['status']);
+        smoke_test_update_zip_extraction();
 
 
         $r = req('DELETE', '/api/credentials/' . $sshCredId, null, $adminJar);
