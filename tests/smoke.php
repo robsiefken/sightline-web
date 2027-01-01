@@ -184,7 +184,7 @@ function smoke_test_missing_web_files_pages(): void
         foreach (['index.php', 'setup.php', 'update.php', 'web-files-check.php'] as $file) {
             copy(__DIR__ . '/../public/' . $file, $base . '/public/' . $file);
         }
-        file_put_contents($base . '/public/php-version-test.php', "<?php\nrequire __DIR__ . '/web-files-check.php';\nsightline_check_php_version(80000, '8.0.30');\n");
+        file_put_contents($base . '/public/php-version-test.php', "<?php\nrequire __DIR__ . '/web-files-check.php';\nsightline_check_php_version('8.0.30');\n");
         $port = free_port();
         $proc = start_server($phpCli, $base, $port, ['-t', 'public'], [], $logFile);
         $checks = [

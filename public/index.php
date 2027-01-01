@@ -8,6 +8,7 @@ header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 
 require_once __DIR__ . '/web-files-check.php';
+sightline_check_php_version();
 sightline_check_web_files(['bootstrap.php']);
 
 require_once __DIR__ . '/../web/bootstrap.php';

@@ -26,9 +26,9 @@ HTML;
     exit;
 }
 
-function sightline_check_php_version(int $versionId = PHP_VERSION_ID, string $version = PHP_VERSION): void
+function sightline_check_php_version(string $version = PHP_VERSION): void
 {
-    if ($versionId >= 80100) {
+    if (version_compare($version, '8.1', '>=')) {
         return;
     }
 
