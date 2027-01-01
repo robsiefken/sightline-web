@@ -78,16 +78,27 @@ function web_setup_apply_schema(PDO $pdo, string $schemaFile): int
     return $count;
 }
 
-/** Drop columns left by older versions (Demo lab cleanup). */
+/** Remove Demo lab data from older versions, then drop the legacy is_demo columns. */
 function web_setup_drop_legacy_columns(PDO $pdo): int
 {
     $stmt = $pdo->prepare("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'is_demo'");
     $stmt->execute();
-    $dropped = 0;
+    $tables = [];
     foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $table) {
-        if (preg_match('/^[A-Za-z0-9_]+$/', (string) $table) !== 1) {
-            continue;
+        if (preg_match('/^[A-Za-z0-9_]+$/', (string) $table) === 1) {
+            $tables[] = (string) $table;
         }
+    }
+    // Delete old Demo lab rows while the is_demo column still exists.
+    foreach ($tables as $table) {
+        $pdo->exec("DELETE FROM `$table` WHERE is_demo = 1");
+    }
+    // Remove old Demo lab records by marker too, for databases that dropped the columns earlier.
+    $pdo->exec("DELETE FROM findings WHERE title LIKE 'Demo:%'");
+    $pdo->exec("DELETE FROM scans WHERE mode = 'demo'");
+    $pdo->exec("DELETE FROM activity WHERE title LIKE 'Demo scan%'");
+    $dropped = 0;
+    foreach ($tables as $table) {
         $pdo->exec("ALTER TABLE `$table` DROP COLUMN `is_demo`");
         $dropped++;
     }

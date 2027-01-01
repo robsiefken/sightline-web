@@ -237,11 +237,52 @@ try {
     $schemaSql = (string) file_get_contents($schemaFile);
     check('schema has no legacy demo column', preg_match('/\bis_demo\b/i', $schemaSql) !== 1);
     require_once __DIR__ . '/../web/setup_web.php';
-    $pdo->exec('ALTER TABLE assets ADD COLUMN is_demo TINYINT(1) NOT NULL DEFAULT 0');
+    $now = gmdate('Y-m-d\TH:i:s') . '.000Z';
+    foreach (['assets', 'credentials', 'cloud_accounts', 'schedules'] as $legacyTable) {
+        $pdo->exec("ALTER TABLE `$legacyTable` ADD COLUMN is_demo TINYINT(1) NOT NULL DEFAULT 0");
+    }
+    $assetColumns = 'id, hostname, ip_configurations, installed_apps, memory_modules, shares, printers, lldp_links, open_ports, sources, tags, notes, manual_fields, pending_changes, category_id, first_seen, last_seen, created_at, updated_at, is_demo';
+    $assetStmt = $pdo->prepare("INSERT INTO assets ($assetColumns) VALUES (?, ?, '[]', '[]', '[]', '[]', '[]', '[]', '[]', '[]', '[]', '', '[]', '{}', 'unclassified', ?, ?, ?, ?, ?)");
+    $assetStmt->execute(['ast_legacy_demo', 'legacy-demo', $now, $now, $now, $now, 1]);
+    $assetStmt->execute(['ast_legacy_real', 'legacy-real', $now, $now, $now, $now, 0]);
+    $findingStmt = $pdo->prepare('INSERT INTO findings (id, asset_id, title, description, severity, category, remediation, status, detected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $findingStmt->execute(['fnd_legacy_demo', 'ast_legacy_demo', 'Old sample finding', 'Old sample finding.', 'medium', 'Old sample', 'None', 'open', $now]);
+    $findingStmt->execute(['fnd_legacy_demo_title', 'ast_legacy_real', 'Demo: old sample finding', 'Old sample finding.', 'medium', 'Old sample', 'None', 'open', $now]);
+    $findingStmt->execute(['fnd_legacy_real', 'ast_legacy_real', 'Real old finding', 'Real finding.', 'medium', 'Real', 'None', 'open', $now]);
+    $credStmt = $pdo->prepare('INSERT INTO credentials (id, name, protocol, kind, summary, meta, secret_encrypted, created_at, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $credStmt->execute(['cred_legacy_demo', 'Demo SNMP', 'snmp', 'snmp_v2c', 'Demo', '{}', '', $now, 1]);
+    $credStmt->execute(['cred_legacy_real', 'Real SNMP', 'snmp', 'snmp_v2c', 'Real', '{}', '', $now, 0]);
+    $cloudStmt = $pdo->prepare('INSERT INTO cloud_accounts (id, provider, name, account_id, regions, summary, meta, credential_encrypted, created_at, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $cloudStmt->execute(['cloud_legacy_demo', 'aws', 'Demo AWS', 'demo', '[]', 'Demo', '{}', '', $now, 1]);
+    $cloudStmt->execute(['cloud_legacy_real', 'aws', 'Real AWS', 'real', '[]', 'Real', '{}', '', $now, 0]);
+    $scheduleStmt = $pdo->prepare('INSERT INTO schedules (id, name, target, profile, protocols, created_at, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    $scheduleStmt->execute(['sch_legacy_demo', 'Demo schedule', '192.168.10.0/24', 'quick', '["snmp"]', $now, 1]);
+    $scheduleStmt->execute(['sch_legacy_real', 'Real schedule', '192.168.10.0/24', 'quick', '["snmp"]', $now, 0]);
+    $scanStmt = $pdo->prepare('INSERT INTO scans (id, name, target, profile, mode, protocols, credential_ids, logs, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $scanStmt->execute(['scan_legacy_demo', 'Demo scan', '192.168.50.0/24', 'quick', 'demo', '["snmp"]', '[]', '[]', $now]);
+    $scanStmt->execute(['scan_legacy_real', 'Real scan', '192.168.50.0/24', 'quick', 'live', '["ssh"]', '[]', '[]', $now]);
+    $pdo->prepare('INSERT INTO activity (id, type, title, detail, created_at) VALUES (?, ?, ?, ?, ?)')->execute(['act_legacy_demo', 'scan', 'Demo scan started', 'Old sample.', $now]);
+    $pdo->prepare('INSERT INTO activity (id, type, title, detail, created_at) VALUES (?, ?, ?, ?, ?)')->execute(['act_legacy_real', 'scan', 'Real scan started', 'Real.', $now]);
     web_setup_apply_schema($pdo, $schemaFile);
     $legacyColumns = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'is_demo'")->fetchColumn();
     check('schema upgrade drops the legacy demo column', $legacyColumns === 0, $legacyColumns . ' is_demo columns left');
-    $now = gmdate('Y-m-d\TH:i:s') . '.000Z';
+    $demoLeft = [];
+    foreach ([['assets', 'ast_legacy_demo'], ['findings', 'fnd_legacy_demo'], ['findings', 'fnd_legacy_demo_title'], ['credentials', 'cred_legacy_demo'], ['cloud_accounts', 'cloud_legacy_demo'], ['schedules', 'sch_legacy_demo'], ['scans', 'scan_legacy_demo'], ['activity', 'act_legacy_demo']] as [$table, $id]) {
+        if ((int) $pdo->query("SELECT COUNT(*) FROM `$table` WHERE id = '$id'")->fetchColumn() > 0) {
+            $demoLeft[] = "$table:$id";
+        }
+    }
+    check('schema upgrade removes legacy Demo lab rows', $demoLeft === [], implode(', ', $demoLeft));
+    $realMissing = [];
+    foreach ([['assets', 'ast_legacy_real'], ['findings', 'fnd_legacy_real'], ['credentials', 'cred_legacy_real'], ['cloud_accounts', 'cloud_legacy_real'], ['schedules', 'sch_legacy_real'], ['scans', 'scan_legacy_real'], ['activity', 'act_legacy_real']] as [$table, $id]) {
+        if ((int) $pdo->query("SELECT COUNT(*) FROM `$table` WHERE id = '$id'")->fetchColumn() === 0) {
+            $realMissing[] = "$table:$id";
+        }
+    }
+    check('schema upgrade keeps real rows', $realMissing === [], implode(', ', $realMissing));
+    foreach (['findings', 'assets', 'credentials', 'cloud_accounts', 'schedules', 'scans', 'activity'] as $table) {
+        $pdo->exec("DELETE FROM `$table`");
+    }
     $all = ['inventory.view', 'inventory.manage', 'findings.manage', 'discovery.view', 'discovery.run', 'integrations.view', 'integrations.manage', 'users.manage'];
     $roleStmt = $pdo->prepare('INSERT INTO roles (id, name, description, permissions, is_builtin, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
     $roleStmt->execute(['role_admin', 'Administrator', 'Full access.', json_encode($all), $now, $now]);
