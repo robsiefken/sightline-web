@@ -124,7 +124,7 @@ export function AuthPage({ mode, onAuthenticated }: { mode: 'setup' | 'login'; o
           </form>
         </div>
       </div>
-      <p className="auth-foot">Sightline v1.0 · Local workspace</p>
+      <p className="auth-foot">Sightline v1.0 · Cloud workspace</p>
     </div>
   );
 }

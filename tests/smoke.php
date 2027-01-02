@@ -799,7 +799,7 @@ try {
     check('delete schedule', $r['status'] === 200);
     file_put_contents($stateFile, '');
     $r = req('POST', '/api/updates/check', [], $adminJar);
-    check('update check finds a newer release with a download link', $r['status'] === 200 && ($r['json']['updateAvailable'] ?? false) === true && ($r['json']['latestVersion'] ?? '') === '1.3.0' && str_ends_with($r['json']['downloadUrl'] ?? '', '.zip') && ($r['json']['repo'] ?? '') === 'robsiefken/sightline-web' && ($r['json']['currentVersion'] ?? '') === '1.2.0' && ($r['json']['intervalDays'] ?? 0) === 7, 'body ' . substr($r['body'], 0, 300));
+    check('update check finds a newer release with a download link', $r['status'] === 200 && ($r['json']['updateAvailable'] ?? false) === true && ($r['json']['latestVersion'] ?? '') === '1.3.0' && str_ends_with($r['json']['downloadUrl'] ?? '', '.zip') && ($r['json']['repo'] ?? '') === 'robsiefken/sightline-web' && ($r['json']['currentVersion'] ?? '') === '1.2.1' && ($r['json']['intervalDays'] ?? 0) === 7, 'body ' . substr($r['body'], 0, 300));
     $r = req('GET', '/api/updates/status', null, $adminJar);
     check('update status serves the cached result', $r['status'] === 200 && ($r['json']['latestVersion'] ?? '') === '1.3.0' && ($r['json']['updateAvailable'] ?? false) === true);
     file_put_contents($stateFile, '404');

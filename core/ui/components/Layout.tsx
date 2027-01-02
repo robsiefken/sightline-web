@@ -426,7 +426,7 @@ export function Layout() {
           <div className="topbar__left">
             <button type="button" className="icon-btn topbar__menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
             <div className="crumb">
-              <span className="crumb__root">Local workspace</span>
+              <span className="crumb__root">Cloud workspace</span>
               <ChevronRight size={13} />
               <span className="crumb__current">{pageName}</span>
             </div>
