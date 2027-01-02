@@ -187,8 +187,102 @@ function parse_traceroute_output(string $output): array
                 }
             }
         }
-        $timedOut = !$times || count(array_filter($times, fn ($v): bool => $v !== null)) === 0;
+        $timedOut = $times === [];
         $hops[] = ['hop' => $hop, 'host' => $timedOut ? null : $host, 'timesMs' => $times ?: [null], 'geo' => null];
+    }
+    return $hops;
+}
+
+function can_lookup_ip_geo(string $ip): bool
+{
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false || is_private_ipv4($ip)) {
+        return false;
+    }
+    [$a, $b] = array_map('intval', explode('.', $ip));
+    if ($a === 0 || $a >= 224 || ($a === 192 && $b === 0) || ($a === 203 && $b === 0)) {
+        return false;
+    }
+    return !($a === 198 && ($b === 18 || $b === 19 || $b === 51));
+}
+
+function parse_geo_response($data): ?array
+{
+    if (!is_array($data) || (($data['success'] ?? true) === false)) {
+        return null;
+    }
+    $latitude = isset($data['latitude']) && is_numeric($data['latitude']) ? (float) $data['latitude'] : null;
+    $longitude = isset($data['longitude']) && is_numeric($data['longitude']) ? (float) $data['longitude'] : null;
+    if ($latitude === null || $longitude === null) {
+        return null;
+    }
+    if ($latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) {
+        return null;
+    }
+    $connection = is_array($data['connection'] ?? null) ? $data['connection'] : [];
+    $text = static function ($value): ?string {
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
+    };
+    return [
+        'latitude' => $latitude,
+        'longitude' => $longitude,
+        'city' => $text($data['city'] ?? null),
+        'region' => $text($data['region'] ?? null),
+        'country' => $text($data['country'] ?? null),
+        'countryCode' => $text($data['country_code'] ?? null),
+        'isp' => $text($connection['isp'] ?? null),
+        'org' => $text($connection['org'] ?? null),
+    ];
+}
+
+function add_hop_geolocation(array $hops): array
+{
+    $hosts = [];
+    foreach ($hops as $hop) {
+        $hopHost = $hop['host'] ?? null;
+        if (is_string($hopHost) && can_lookup_ip_geo($hopHost)) {
+            $hosts[strtolower($hopHost)] = true;
+        }
+    }
+    $geoByHost = [];
+    if ($hosts !== [] && function_exists('curl_multi_init')) {
+        $base = rtrim((string) (getenv('SIGHTLINE_IPWHO_BASE_URL') ?: 'https://ipwho.is'), '/');
+        $multi = curl_multi_init();
+        $handles = [];
+        foreach (array_keys($hosts) as $ip) {
+            $ch = curl_init($base . '/' . rawurlencode($ip) . '?fields=success,country,country_code,region,city,latitude,longitude,connection');
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 4,
+                CURLOPT_CONNECTTIMEOUT => 3,
+                CURLOPT_HTTPHEADER => ['Accept: application/json'],
+                CURLOPT_USERAGENT => 'Sightline-NetworkTools/1.0',
+            ]);
+            curl_multi_add_handle($multi, $ch);
+            $handles[$ip] = $ch;
+        }
+        do {
+            $status = curl_multi_exec($multi, $running);
+            if ($running) {
+                curl_multi_select($multi, 0.5);
+            }
+        } while ($running && $status === CURLM_OK);
+        foreach ($handles as $ip => $ch) {
+            $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $body = curl_multi_getcontent($ch);
+            if ($code >= 200 && $code < 300 && is_string($body)) {
+                $parsed = parse_geo_response(json_dec($body, null));
+                if ($parsed !== null) {
+                    $geoByHost[$ip] = $parsed;
+                }
+            }
+            curl_multi_remove_handle($multi, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($multi);
+    }
+    foreach ($hops as $index => $hop) {
+        $hopHost = is_string($hop['host'] ?? null) ? strtolower($hop['host']) : '';
+        $hops[$index]['geo'] = $hopHost !== '' ? ($geoByHost[$hopHost] ?? null) : null;
     }
     return $hops;
 }
@@ -207,6 +301,17 @@ function handle_tool_traceroute(): void
     if (!function_exists('exec')) {
         json_out(['ok' => false, 'host' => $host, 'hops' => [], 'reached' => false, 'durationMs' => 0, 'raw' => '', 'error' => 'The traceroute command is not available on the Sightline server.']);
     }
+    $targetAddresses = [];
+    if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+        $targetAddresses[] = strtolower($host);
+    } elseif (is_valid_hostname($host)) {
+        $resolved = @gethostbynamel($host);
+        if (is_array($resolved)) {
+            foreach ($resolved as $ip) {
+                $targetAddresses[] = strtolower((string) $ip);
+            }
+        }
+    }
     $isWindows = strtoupper(substr(PHP_OS_FAMILY, 0, 3)) === 'WIN';
     $cmd = $isWindows ? 'tracert -d -h 15 -w 1000 ' : (trim((string) @shell_exec('command -v traceroute')) !== '' ? 'traceroute -n -q 1 -m 15 -w 2 ' : '');
     $raw = '';
@@ -219,9 +324,10 @@ function handle_tool_traceroute(): void
     if (strlen($raw) > 8000) {
         $raw = substr($raw, 0, 8000) . '…';
     }
-    $hops = parse_traceroute_output($raw);
-    $lastHost = strtolower((string) (end($hops)['host'] ?? ''));
-    $reached = $lastHost !== '' && $lastHost === strtolower($host);
+    $hops = add_hop_geolocation(parse_traceroute_output($raw));
+    $lastHop = $hops !== [] ? $hops[count($hops) - 1] : null;
+    $lastHost = strtolower((string) ($lastHop['host'] ?? ''));
+    $reached = $lastHost !== '' && ($lastHost === strtolower($host) || in_array($lastHost, $targetAddresses, true));
     $durationMs = (int) round((microtime(true) - $started) * 1000);
     if ($reached) {
         json_out(['ok' => true, 'host' => $host, 'hops' => $hops, 'reached' => true, 'durationMs' => $durationMs, 'raw' => $raw]);
@@ -230,7 +336,13 @@ function handle_tool_traceroute(): void
     if ($cmd === '') {
         $error = 'The traceroute command is not available on the Sightline server.';
     } elseif ($hops === []) {
-        $error = $raw !== '' ? ('Could not trace the route to ' . $host . '.') : "Could not trace the route to $host.";
+        if (preg_match('/operation not permitted|permission denied/i', $raw) === 1) {
+            $error = 'The traceroute command is not permitted on the Sightline server.';
+        } elseif (preg_match('/not recognized|command not found|no such file/i', $raw) === 1) {
+            $error = 'The traceroute command is not available on the Sightline server.';
+        } else {
+            $error = $raw !== '' ? ('Could not trace the route to ' . $host . '.') : "Could not trace the route to $host.";
+        }
     }
     json_out(['ok' => false, 'host' => $host, 'hops' => $hops, 'reached' => false, 'durationMs' => $durationMs, 'raw' => $raw, 'error' => $error]);
 }
