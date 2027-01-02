@@ -327,7 +327,8 @@ scripts/subnet-worker.php  background worker for read-only subnet investigations
 vendor/phpseclib/   bundled phpseclib 3 library (MIT) for SSH scans
 logs/scan-worker.log  worker errors (created on first use, gitignored)
 tests/smoke.php     end-to-end smoke test (starts its own servers)
-tests/mock-router.php  mock GitHub/RDAP/website/device image server for the smoke test
+tests/traceroute-checks.php  direct checks for traceroute reached detection and geolocation parsing
+tests/mock-router.php  mock GitHub/RDAP/ipwho/website/device image server for the smoke test
 tests/mock-ssh-server.cjs  optional mock SSH server for live SSH scan checks
 config/config.php   created by setup (gitignored)
 ```

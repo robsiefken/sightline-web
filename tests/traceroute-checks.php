@@ -11,6 +11,7 @@ function smoke_test_traceroute_checks(string $mockUrl): void
     $hops = parse_traceroute_output("traceroute to cnn.com (151.101.1.67), 15 hops max\n 1  192.168.1.1  1.2 ms\n 2  *\n 3  151.101.1.67  12.4 ms\n");
     check('traceroute parser reads hops and keeps timeout hops empty', count($hops) === 3 && $hops[1]['host'] === null && ($hops[2]['timesMs'][0] ?? 0) === 12.4, json_encode($hops));
     check('traceroute reached check matches the target resolved IP', traceroute_reached($hops, 'cnn.com', ['151.101.1.67']) === true);
+    check('traceroute reached check matches an IP host directly', traceroute_reached($hops, '151.101.1.67', []) === true);
     check('traceroute reached check fails when the last hop times out', traceroute_reached(parse_traceroute_output(" 1  192.168.1.1  1.2 ms\n 2  *\n"), 'cnn.com', ['151.101.1.67']) === false);
     check('traceroute reached check fails for a different last hop', traceroute_reached($hops, 'example.com', ['93.184.216.34']) === false);
     $geo = parse_geo_response([
