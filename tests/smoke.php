@@ -945,6 +945,8 @@ try {
     check('delete website monitor', $r['status'] === 200);
 
     echo "\nNetwork tools\n";
+    require_once __DIR__ . '/traceroute-checks.php';
+    smoke_test_traceroute_checks($mockUrl);
     $r = req('POST', '/api/tools/dns', ['host' => 'localhost'], $adminJar);
     check('DNS lookup returns addresses', $r['status'] === 200 && ($r['json']['ok'] ?? false) === true && count($r['json']['addresses'] ?? []) >= 1);
     $r = req('POST', '/api/tools/port', ['host' => '127.0.0.1', 'port' => $mockPort], $adminJar);

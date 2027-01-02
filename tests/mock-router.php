@@ -79,6 +79,19 @@ if (str_starts_with($path, '/rdap/domain/example.com')) {
     ]);
     exit;
 }
+if (preg_match('#^/ipwho/([0-9.]+)$#', $path, $m) === 1) {
+    header('Content-Type: application/json');
+    $geoByIp = [
+        '8.8.8.8' => ['country' => 'United States', 'country_code' => 'US', 'region' => 'California', 'city' => 'Mountain View', 'latitude' => 37.4, 'longitude' => -122.1, 'connection' => ['isp' => 'Example ISP', 'org' => 'Example Org']],
+        '1.1.1.1' => ['country' => 'Australia', 'country_code' => 'AU', 'region' => 'New South Wales', 'city' => 'Sydney', 'latitude' => -33.8688, 'longitude' => 151.2093, 'connection' => ['isp' => 'Example Cloud', 'org' => 'Example Cloud Org']],
+    ];
+    if (!isset($geoByIp[$m[1]])) {
+        echo json_encode(['success' => false, 'message' => 'Reserved range']);
+        exit;
+    }
+    echo json_encode(['success' => true] + $geoByIp[$m[1]]);
+    exit;
+}
 if ($path === '/openverse') {
     // Mock device image search: one unrelated photo and one exact model match.
     header('Content-Type: application/json');

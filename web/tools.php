@@ -287,6 +287,13 @@ function add_hop_geolocation(array $hops): array
     return $hops;
 }
 
+function traceroute_reached(array $hops, string $host, array $targetAddresses): bool
+{
+    $lastHop = $hops !== [] ? $hops[count($hops) - 1] : null;
+    $lastHost = strtolower((string) ($lastHop['host'] ?? ''));
+    return $lastHost !== '' && ($lastHost === strtolower($host) || in_array($lastHost, $targetAddresses, true));
+}
+
 function handle_tool_traceroute(): void
 {
     require_permission('inventory.view');
@@ -325,9 +332,7 @@ function handle_tool_traceroute(): void
         $raw = substr($raw, 0, 8000) . '…';
     }
     $hops = add_hop_geolocation(parse_traceroute_output($raw));
-    $lastHop = $hops !== [] ? $hops[count($hops) - 1] : null;
-    $lastHost = strtolower((string) ($lastHop['host'] ?? ''));
-    $reached = $lastHost !== '' && ($lastHost === strtolower($host) || in_array($lastHost, $targetAddresses, true));
+    $reached = traceroute_reached($hops, $host, $targetAddresses);
     $durationMs = (int) round((microtime(true) - $started) * 1000);
     if ($reached) {
         json_out(['ok' => true, 'host' => $host, 'hops' => $hops, 'reached' => true, 'durationMs' => $durationMs, 'raw' => $raw]);
